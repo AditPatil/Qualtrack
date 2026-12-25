@@ -65,6 +65,7 @@ export function ComplaintDetails({ item, config, showWorkbook = true, shopScope 
         </section>
         <IssueVehiclePosition complaintId={item.id} vehicleName={item.model || item.car_line} />
       </div>
+      <VehicleHistory complaintId={item.id} vin={item.vin} summary={item.vehicle_history} config={config} />
       <details className="qualtrack-issue-disclosure">
         <summary>Additional complaint details</summary>
         <p className="qualtrack-meta">{item.source_file}{item.source_sheet && " / " + item.source_sheet}

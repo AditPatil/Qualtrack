@@ -85,6 +85,7 @@ function TaskDetails({ task, config, editable, onSaved, onePagerHref }) {
         </section>
         {task.complaint_id && <IssueVehiclePosition complaintId={task.complaint_id} vehicleName={task.model} />}
       </div>
+      <VehicleHistory complaintId={task.complaint_id} vin={task.vin} summary={task.vehicle_history} config={config} />
       {task.notes && <details className="qualtrack-issue-disclosure"><summary>Additional task details</summary><p className="qualtrack-task-notes">{task.notes}</p></details>}
       {editable && (
         <form onSubmit={save}>
