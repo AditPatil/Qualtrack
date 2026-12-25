@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { qualtrackRequest } from "../api.js";
 import { IssueDialog } from "../components/QualtrackIssueCard.jsx";
 import { ComplaintDetails } from "../intake/QualityIntake.jsx";
-import { exportChatAnswer } from "./chatExport.js";
+import { exportChatAnswer, exportChatComplaints } from "./chatExport.js";
 
 const maxAttachments = 8;
 const attachmentTypes = ".xlsx,.docx,.pptx,.pdf,.csv";
@@ -29,7 +29,7 @@ function Scope({ filters, config }) {
 }
 
 function Answer({ result, question, config, onOpenIssue }) {
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState("");
   const [visibleCount, setVisibleCount] = useState(10);
   const [showAllIssues, setShowAllIssues] = useState(false);
@@ -44,15 +44,16 @@ function Answer({ result, question, config, onOpenIssue }) {
     ) : part;
   });
 
-  async function download() {
-    setExporting(true);
+  async function download(format) {
+    setExporting(format);
     setExportError("");
     try {
-      await exportChatAnswer(question, result);
+      if (format === "complaints") await exportChatComplaints(result);
+      else await exportChatAnswer(question, result);
     } catch (error) {
       setExportError(error.message || "Could not create the Excel file.");
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -118,7 +119,10 @@ function Answer({ result, question, config, onOpenIssue }) {
       ))}
       {result.warning && <p className="insights-chat-scope" role="status">{result.warning}</p>}
       {analysis && complaints.length > 0 && <div className="chat-analysis-download">
-        <button type="button" disabled={exporting} onClick={download}>{exporting ? "Preparing Excel…" : `Download Excel (${complaints.length} complaints)`}</button>
+        <button type="button" disabled={Boolean(exporting)} onClick={() => download("complaints")}>{exporting === "complaints" ? "Preparing Excel…" : `Download Excel (${complaints.length} complaints)`}</button>
+        <button type="button" className="chat-analysis-download-detail" disabled={Boolean(exporting)} onClick={() => download("analysis")}>
+          {exporting === "analysis" ? "Preparing analysis…" : "Download Detailed Analysis"}
+        </button>
         {exportError && <p role="alert">{exportError}</p>}
       </div>}
       {!!complaints.length && <details className="chat-analysis-details"><summary>View supporting complaints ({complaints.length})</summary>

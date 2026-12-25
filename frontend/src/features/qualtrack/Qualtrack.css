@@ -710,6 +710,11 @@
   margin-bottom: 10px;
 }
 
+.chat-analysis-download {
+  display: grid;
+  gap: 6px;
+}
+
 .chat-analysis-download button {
   width: 100%;
   padding: 10px;
@@ -720,6 +725,12 @@
   font: inherit;
   font-weight: 650;
   cursor: pointer;
+}
+
+.chat-analysis-download button.chat-analysis-download-detail {
+  border: 1px solid var(--app-border);
+  background: #fff;
+  color: var(--app-accent);
 }
 
 .insights-chat-answer .insights-chat-source {
