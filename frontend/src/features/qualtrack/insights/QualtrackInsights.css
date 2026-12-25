@@ -157,6 +157,84 @@ button.insights-bar-row {
   gap: 10px;
 }
 
+.escalation-section {
+  display: grid;
+  gap: 12px;
+}
+
+.escalation-section > h2 {
+  font-size: 1.25rem;
+  margin: 10px 0 0;
+}
+
+.escalation-chart-wide {
+  grid-column: 1 / -1;
+}
+
+.escalation-chart-note {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--app-muted);
+  line-height: 1.5;
+}
+
+.escalation-plot {
+  width: 100%;
+  height: 310px;
+}
+
+.escalation-chart-wide .escalation-plot {
+  height: 350px;
+}
+
+.escalation-chart-data {
+  font-size: 0.85rem;
+  color: var(--app-muted);
+}
+
+.escalation-chart-data summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.escalation-table-scroll {
+  overflow: auto;
+  max-height: 260px;
+  margin-top: 10px;
+}
+
+.escalation-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--app-text);
+}
+
+.escalation-table-scroll th,
+.escalation-table-scroll td {
+  padding: 7px 9px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.escalation-table-scroll th:first-child {
+  text-align: left;
+}
+
+.escalation-table-scroll button,
+.escalation-missing-dates {
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.escalation-missing-dates {
+  justify-self: start;
+}
+
 @media (max-width: 760px) {
   .insights-charts { grid-template-columns: 1fr; }
 }

@@ -53,7 +53,7 @@ def normalize_vehicle_scope(plan, question, models):
 
 def merge_scope(dashboard, requested):
     values = requested.model_dump(exclude_none=True)
-    for key in ("shop", "priority", "status", "month", "aggregate"):
+    for key in ("shop", "priority", "status", "month", "aggregate", "vehicle", "aggregate_group", "production_batch"):
         selected = getattr(dashboard, key)
         if selected is not None:
             if key in values and str(values[key]).casefold() != str(selected).casefold():

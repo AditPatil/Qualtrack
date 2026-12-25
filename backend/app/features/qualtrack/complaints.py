@@ -19,7 +19,7 @@ from app.features.qualtrack.tasks import Database, LEGACY_SHOPS, PRIORITIES, PRI
 from app.features.qualtrack.tasks import ActiveShop, Priority, ShopTaskInput, add_task, now, require_enabled
 from app.features.qualtrack.intake.parser import MAX_UPLOAD_BYTES, car_line_shop, normalized, row_fingerprint, typed_fields
 from app.features.qualtrack.filters import ComplaintTextFilters, complaint_text_conditions
-from app.features.qualtrack.insights import InsightFilters, complaint_insights, insight_conditions
+from app.features.qualtrack.insights import InsightFilters, complaint_insights, insight_conditions, report_insights
 from app.features.qualtrack.models import (
     ComplaintImport, ComplaintSourceRow, ComplaintVehiclePosition, ComplaintWorkbook, ImportedComplaint, QualityTask,
 )
@@ -67,6 +67,11 @@ def complaint_statement(view):
 @router.get("/insights", dependencies=[Depends(require_enabled)])
 def insights(db: Database, filters: Annotated[InsightFilters, Query()]):
     return complaint_insights(db, filters)
+
+
+@router.get("/insights/report", dependencies=[Depends(require_enabled)])
+def insights_report(db: Database, filters: Annotated[InsightFilters, Query()]):
+    return report_insights(db, filters)
 
 
 class ComplaintFilters(InsightFilters, ComplaintTextFilters):

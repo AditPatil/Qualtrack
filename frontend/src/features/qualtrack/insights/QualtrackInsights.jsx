@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ComplaintCard } from "../intake/QualityIntake.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
+import EscalationCharts, { batchLabel, categoryLabel, fyLabel } from "./EscalationCharts.jsx";
 import "./QualtrackInsights.css";
 
 const integer = new Intl.NumberFormat();
-const monthFormat = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 
 function Choices({ options }) {
   return Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>);
@@ -110,6 +110,12 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
   const query = new URLSearchParams(filters).toString();
   const result = useQualtrackData(badDates ? null : "/insights?" + query);
   const data = result?.data;
+  const reportOptions = useQualtrackData("/insights/report");
+  const filteredReport = useQualtrackData(!badDates && query ? "/insights/report?" + query : null);
+  const reportResult = query ? filteredReport : reportOptions;
+  const report = reportResult?.data;
+  const options = reportOptions?.data;
+  const selectedYear = options?.financial_years.find((year) => filters.date_from === `${year - 1}-04-01` && filters.date_to === `${year}-03-31`);
   const shops = { ...config.shops, ...config.legacy_shops, unassigned: "No matching shop" };
   const priorities = { ...config.priorities, other: "Other reasons" };
   const statuses = { ...config.statuses, unassigned: "No matching shop" };
@@ -130,8 +136,23 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
     setSelection(null);
   }
 
-  function select(label, filter) {
+  const select = useCallback((label, filter) => {
     setSelection({ label, filter });
+  }, []);
+
+  function changeYear(event) {
+    const year = Number(event.target.value);
+    setFilters((previous) => {
+      const next = { ...previous };
+      delete next.date_from;
+      delete next.date_to;
+      if (year) {
+        next.date_from = `${year - 1}-04-01`;
+        next.date_to = `${year}-03-31`;
+      }
+      return next;
+    });
+    setSelection(null);
   }
 
   function reset() {
@@ -142,8 +163,22 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
   return (
     <div className="qualtrack-insights">
       <div className="qualtrack-controls insights-panel insights-filters" aria-label="Dashboard filters">
+        <label>Financial year<select value={selectedYear || (filters.date_from || filters.date_to ? "custom" : "")} onChange={changeYear}>
+          <option value="">All financial years</option>
+          <option value="custom" disabled>Custom dates</option>
+          {options?.financial_years.map((year) => <option key={year} value={year}>{fyLabel(year)}</option>)}
+        </select></label>
         <label>From<input type="date" name="date_from" value={filters.date_from || ""} onChange={change} /></label>
         <label>To<input type="date" name="date_to" value={filters.date_to || ""} onChange={change} /></label>
+        <label>Vehicle model<select name="vehicle" value={filters.vehicle || ""} onChange={change}><option value="">All models</option>
+          {options?.vehicles.map((value) => <option key={value} value={value}>{categoryLabel(value)}</option>)}
+        </select></label>
+        <label>Aggregate<select name="aggregate_group" value={filters.aggregate_group || ""} onChange={change}><option value="">All aggregates</option>
+          {options?.aggregate_groups.map((value) => <option key={value} value={value}>{categoryLabel(value)}</option>)}
+        </select></label>
+        <label>Production batch<select name="production_batch" value={filters.production_batch || ""} onChange={change}><option value="">All batches</option>
+          {options?.batch_options.map((value) => <option key={value} value={value}>{batchLabel(value)}</option>)}
+        </select></label>
         <label>Shop<select name="shop" value={filters.shop || ""} onChange={change}><option value="">All shops</option><Choices options={shops} /></select></label>
         <label>Priority<select name="priority" value={filters.priority || ""} onChange={change}><option value="">All priorities</option><Choices options={priorities} /></select></label>
         <label>Status<select name="status" value={filters.status || ""} onChange={change}><option value="">All statuses</option><Choices options={statuses} /></select></label>
@@ -164,16 +199,19 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
               </button>
             ))}
           </div>
+          {!reportResult && <p role="status">Loading escalation charts…</p>}
+          {reportResult?.error && <p role="alert">{reportResult.error}</p>}
+          {report && <>
+            {report.coverage.first && <p className="escalation-chart-note">Recorded data: {report.coverage.first} to {report.coverage.last}. Financial years run from April to March.</p>}
+            {!!report.missing_dates && <button type="button" className="escalation-missing-dates" onClick={() => select("Complaints with missing escalation dates", { month: "unknown" })}>{report.missing_dates} complaints have no escalation date</button>}
+            <EscalationCharts report={report} filters={filters} onSelect={select} />
+          </>}
           <div className="insights-charts">
-            <BarChart title="Monthly escalations" color="blue" onSelect={select} rows={data.months.map(({ month, count }) => ({
-              key: month, count, label: month === "unknown" ? "Missing date" : monthFormat.format(new Date(month + "-01T00:00:00Z")),
-              filter: { month },
-            }))} />
             <BarChart title="Top reported aggregates" onSelect={select} rows={data.aggregates.map(({ aggregate, count }) => ({
               key: aggregate, count, label: aggregate || "Unknown", filter: { aggregate },
             }))} />
+            <ShopChart rows={data.shops} shops={shops} priorities={priorities} onSelect={select} />
           </div>
-          <ShopChart rows={data.shops} shops={shops} priorities={priorities} onSelect={select} />
           {selection && <Drilldown key={JSON.stringify(selection)} config={config} filters={filters}
             selection={selection} anchor={anchor} onClose={() => setSelection(null)} />}
         </>

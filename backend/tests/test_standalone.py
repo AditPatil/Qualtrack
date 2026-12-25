@@ -39,11 +39,30 @@ class StandaloneTests(unittest.TestCase):
             ):
                 for path in (
                     "/api/health", "/api/qualtrack/config", "/api/qualtrack/complaints",
-                    "/api/qualtrack/tasks?shop=punch_altroz", "/api/qualtrack/insights",
+                    "/api/qualtrack/tasks?shop=punch_altroz", "/api/qualtrack/insights", "/api/qualtrack/insights/report",
                     "/api/inspections/vehicles", "/api/qualtrack/complaints/export.xlsx",
                 ):
                     self.assertEqual(client.get(path).status_code, 200, path)
                 self.assertEqual(client.get("/api/logs").status_code, 404)
+                report = client.get("/api/qualtrack/insights/report").json()
+                total = client.get("/api/qualtrack/insights").json()["total"]
+                dated = sum(value or 0 for value in report["monthly_counts"])
+                self.assertEqual(dated + report["missing_dates"], total)
+                self.assertEqual(sum(row["count"] for row in report["production_batches"]), total)
+                for series, dimension in (("vehicle_trends", "vehicle"), ("aggregate_trends", "aggregate_group")):
+                    self.assertEqual(sum(sum(value or 0 for value in row["counts"]) for row in report[series]), dated)
+                    for row in report[series][:2]:
+                        for month, count in zip(report["months"], row["counts"]):
+                            if count is None:
+                                continue
+                            detail = client.get("/api/qualtrack/complaints", params={dimension: row["key"], "month": month})
+                            self.assertEqual(detail.status_code, 200)
+                            self.assertEqual(detail.json()["total"], count)
+                for row in report["production_batches"][:3]:
+                    detail = client.get("/api/qualtrack/complaints", params={"production_batch": row["batch"]})
+                    self.assertEqual(detail.status_code, 200)
+                    self.assertEqual(detail.json()["total"], row["count"])
+                self.assertEqual(sum(q["count"] or 0 for year in report["fiscal_comparison"] for q in year["quarters"]), dated)
                 bot = AskQualtrack("test", None)
                 with (
                     patch.object(qualtrack_runtime, "call", side_effect=lambda operation, *args, **kwargs: bot.ask(*args)),
