@@ -1,0 +1,1491 @@
+/* QualTrack uses the same palette as the inspection register. */
+:is(.qualtrack-home, .qualtrack-workspace) :is(h1, h2, h3, h4) {
+  color: var(--app-navy);
+}
+
+:is(.qualtrack-home, .qualtrack-workspace) .service-back {
+  color: var(--app-accent);
+}
+
+.qualtrack-home .service-card {
+  border-color: var(--app-border);
+}
+
+.qualtrack-home .service-card:hover {
+  border-color: #8fb4e4;
+  box-shadow: 0 8px 24px #20365210;
+}
+
+.qualtrack-home .service-card p {
+  color: var(--app-muted);
+}
+
+:is(.service-portal.qualtrack-home, .service-portal.qualtrack-workspace) :focus-visible {
+  outline-color: var(--app-accent);
+}
+
+.qualtrack-workspace {
+  padding-top: clamp(32px, 6vw, 72px);
+}
+
+.qualtrack-nav {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+}
+
+.qualtrack-workspace a {
+  color: var(--app-accent);
+}
+
+.qualtrack-inspection-link {
+  display: inline-block;
+  margin-top: 20px;
+  font-weight: 650;
+}
+
+.qualtrack-workspace .inspection-page {
+  margin-top: 24px;
+  background: #fff;
+  border: 1px solid var(--app-border);
+  border-radius: 14px;
+  color: var(--app-text);
+}
+
+.qualtrack-fields,
+.qualtrack-task {
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+}
+
+.qualtrack-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.qualtrack-controls label {
+  display: grid;
+  flex: 1 1 135px;
+  gap: 6px;
+  color: var(--app-navy);
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.qualtrack-controls select,
+.qualtrack-controls input,
+.qualtrack-controls button {
+  min-height: 40px;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  color: var(--app-text);
+  font: inherit;
+}
+
+.qualtrack-controls button {
+  cursor: pointer;
+  background: var(--app-accent);
+  color: #fff;
+  font-weight: 650;
+}
+
+.qualtrack-controls button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.qualtrack-filters,
+.qualtrack-task,
+.qualtrack-edit {
+  margin-top: 16px;
+}
+
+.qualtrack-intake-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.qualtrack-intake-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.qualtrack-intake-actions button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--app-accent);
+  border-radius: 8px;
+  color: var(--app-accent);
+  background: #fff;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.qualtrack-intake-actions button:first-child {
+  color: #fff;
+  background: var(--app-accent);
+}
+
+.qualtrack-intake-actions button[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px #99b9df;
+}
+
+.qualtrack-intake-actions button:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 3px;
+}
+
+.qualtrack-intake-panel > h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.qualtrack-intake-panel input[type="file"] {
+  width: 100%;
+}
+
+.qualtrack-filter-panel {
+  margin-inline: 0;
+}
+
+.qualtrack-filter-panel > .qualtrack-filter-header {
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.qualtrack-filter-toolbar {
+  align-items: center;
+}
+
+.qualtrack-filter-toolbar .qualtrack-link {
+  margin-top: 0;
+}
+
+.qualtrack-filter-grid {
+  display: grid;
+  margin-top: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  align-items: start;
+  gap: 14px 18px;
+}
+
+.qualtrack-filter-grid label {
+  color: var(--app-text);
+  font-weight: 700;
+}
+
+.qualtrack-filter-grid input,
+.qualtrack-filter-grid select {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.qualtrack-filter-grid input::placeholder {
+  color: var(--app-muted);
+}
+
+.qualtrack-filter-grid :is(input, select):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.qualtrack-filter-actions {
+  margin-top: 12px;
+  align-items: center;
+}
+
+.qualtrack-filter-panel .qualtrack-filter-secondary {
+  color: var(--app-accent);
+  background: #fff;
+}
+
+.qualtrack-task header {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qualtrack-task h2,
+.qualtrack-task h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.qualtrack-meta {
+  color: var(--app-muted);
+}
+
+.qualtrack-priority {
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: .85rem;
+  font-weight: 700;
+  background: var(--app-soft);
+}
+
+.qualtrack-priority.safety {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.qualtrack-priority.early_failure {
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.qualtrack-link {
+  margin-top: 12px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--app-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.qualtrack-shop-nav,
+.qualtrack-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qualtrack-shop-nav {
+  margin-block: 24px;
+}
+
+.qualtrack-shop-nav a {
+  padding: 8px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.qualtrack-shop-nav a[aria-current],
+.qualtrack-view button[aria-pressed="true"] {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+.qualtrack-view button[aria-pressed="false"] {
+  background: #fff;
+  color: var(--app-accent);
+}
+
+.qualtrack-task fieldset {
+  margin-inline: 0;
+}
+
+.qualtrack-task > fieldset {
+  margin-top: 12px;
+}
+
+.qualtrack-description {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.qualtrack-description label {
+  display: grid;
+  gap: 6px;
+  color: var(--app-navy);
+  font-weight: 650;
+}
+
+.qualtrack-description textarea {
+  width: 100%;
+  min-height: 72px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+.qualtrack-complaint-text,
+.qualtrack-workbook-fields dd,
+.qualtrack-task-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qualtrack-workbook-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px;
+}
+
+.qualtrack-workbook-fields dt {
+  font-weight: 650;
+}
+
+.qualtrack-workbook-fields dd {
+  margin: 4px 0 0;
+}
+
+.service-portal.qualtrack-home {
+  padding-top: clamp(24px, 5vw, 64px);
+}
+
+.qualtrack-home .qualtrack-home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "header header" "chat links";
+  gap: 16px 20px;
+  max-width: 1080px;
+}
+
+.qualtrack-home-grid > .qualtrack-nav {
+  grid-area: header;
+  align-items: center;
+  gap: 14px;
+}
+
+.qualtrack-home .qualtrack-nav h1 {
+  font-size: var(--app-heading-size);
+}
+
+.qualtrack-home .qualtrack-nav .service-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 1.4rem;
+  text-decoration: none;
+}
+
+.qualtrack-home-links {
+  grid-area: links;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+  gap: 14px;
+}
+
+.qualtrack-home-links .service-card {
+  padding: 18px;
+}
+
+.qualtrack-home-links .service-card h2,
+.qualtrack-home-shops h2,
+.qualtrack-chat-inline h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.qualtrack-home-links .service-card p {
+  margin: 6px 0 0;
+}
+
+.qualtrack-home-shops {
+  padding: 18px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.qualtrack-home-shops ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qualtrack-home-shops li a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  color: var(--app-accent);
+  background: var(--app-background);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.qualtrack-home-shops li a:hover {
+  border-color: #8fb4e4;
+  background: var(--app-soft);
+}
+
+.qualtrack-chat-inline {
+  grid-area: chat;
+  min-width: 0;
+}
+
+.qualtrack-chat-inline .insights-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 450px;
+  max-height: 650px;
+  border-radius: 16px;
+}
+
+.qualtrack-chat-inline .insights-chat-turns {
+  flex: 1;
+  min-height: 110px;
+}
+
+.qualtrack-chat-inline .insights-chat-examples button {
+  padding: 6px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  color: var(--app-accent);
+  background: var(--app-background);
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .qualtrack-home .qualtrack-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "header" "chat" "links";
+  }
+
+  .qualtrack-chat-inline .insights-chat {
+    min-height: 380px;
+  }
+}
+.qualtrack-insights-preview .qualtrack-preview-summary {
+  margin-top: 12px;
+  color: var(--app-navy);
+}
+
+.qualtrack-insights-preview .qualtrack-preview-summary p {
+  margin: 0;
+  color: inherit;
+  line-height: 1.35;
+}
+
+.qualtrack-preview-summary strong {
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.qualtrack-insights-preview .qualtrack-preview-summary .qualtrack-preview-comparison {
+  margin-top: 4px;
+  color: var(--app-muted);
+  font-size: .875rem;
+}
+
+.qualtrack-preview-chart {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+  align-items: end;
+  width: 100%;
+  margin: 10px 0 14px;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.qualtrack-preview-column {
+  display: flex;
+  height: 88px;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  gap: 3px;
+  border-bottom: 1px solid #e4ebf3;
+  font-size: .8rem;
+  color: var(--app-navy);
+}
+
+.qualtrack-preview-bar {
+  display: block;
+  width: min(70%, 44px);
+  flex-shrink: 1;
+  border-radius: 4px 4px 0 0;
+  background: #b6cbe6;
+}
+
+.qualtrack-preview-latest .qualtrack-preview-column {
+  border-color: var(--app-accent);
+}
+
+.qualtrack-preview-latest .qualtrack-preview-bar {
+  background: var(--app-accent);
+}
+
+.qualtrack-preview-latest .qualtrack-preview-month {
+  color: var(--app-accent);
+  font-weight: 750;
+}
+
+.qualtrack-preview-month {
+  display: block;
+  padding-top: 5px;
+  font-size: .75rem;
+  color: var(--app-muted);
+}
+
+.qualtrack-preview-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+
+.insights-panel.insights-chat {
+  background: #fff;
+  color: var(--app-text);
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.insights-chat header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.insights-chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.insights-chat-turns article {
+  border-top: 1px solid #e4ebf3;
+  padding-block: 12px;
+}
+
+.insights-chat-turns h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.insights-chat-scope {
+  color: var(--app-muted);
+  font-size: .9rem;
+}
+
+.insights-chat-groups div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e4ebf3;
+  padding-block: 5px;
+}
+
+.chat-analysis-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.chat-analysis-metrics > div {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-background);
+}
+
+.chat-analysis-metrics strong {
+  font-size: 1.25rem;
+  color: var(--app-text);
+}
+
+.chat-analysis-metrics span {
+  font-size: .8rem;
+  color: var(--app-muted);
+}
+
+.chat-analysis-section h4,
+.chat-analysis-details h4 {
+  margin: 12px 0 6px;
+  font-size: .9rem;
+}
+
+.chat-analysis-section ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}
+
+.chat-analysis-section li + li {
+  margin-top: 5px;
+}
+
+.chat-analysis-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+}
+
+.chat-analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+}
+
+.chat-analysis-table th,
+.chat-analysis-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--app-border);
+  text-align: right;
+}
+
+.chat-analysis-table th:first-child,
+.chat-analysis-table td:first-child {
+  text-align: left;
+}
+
+.chat-analysis-table th {
+  color: var(--app-muted);
+  background: var(--app-background);
+}
+
+.chat-analysis-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.chat-analysis-details {
+  margin-block: 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.chat-analysis-details summary {
+  color: var(--app-accent);
+  cursor: pointer;
+  font-weight: 650;
+  font-size: .85rem;
+}
+
+.chat-analysis-expand {
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  padding: 4px 0;
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}
+
+.chat-analysis-details[open] summary {
+  margin-bottom: 10px;
+}
+
+.chat-analysis-download button {
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--app-accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.insights-chat-answer .insights-chat-source {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  color: var(--app-text);
+  background: #fff;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.insights-chat-answer .insights-chat-source:hover,
+.insights-chat-answer .insights-chat-source:focus-visible {
+  border-color: var(--app-accent);
+  background: var(--app-background);
+}
+
+.insights-chat-source-meta {
+  color: var(--app-muted);
+  font-size: .8rem;
+}
+
+.insights-chat-source-open {
+  color: var(--app-accent);
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.insights-chat-answer button.insights-chat-reference {
+  min-height: 0;
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.qualtrack-chat-float {
+  position: fixed;
+  z-index: 120;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(460px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.qualtrack-chat-float > * {
+  pointer-events: auto;
+}
+
+.qualtrack-chat-launcher {
+  display: block;
+  margin-left: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 20px;
+  background: var(--app-accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 20px #20365230;
+}
+
+.qualtrack-chat-float .insights-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(680px, calc(100dvh - 32px));
+  box-shadow: 0 10px 36px #20365230;
+  overflow-y: auto;
+}
+
+.insights-chat h2,
+.insights-chat > p {
+  margin: 0;
+}
+
+.qualtrack-chat-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.qualtrack-chat-float button:not(.qualtrack-chat-launcher) {
+  min-height: 34px;
+}
+
+.insights-chat-turns {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.qualtrack-issue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  gap: 14px;
+  margin-block: 16px;
+}
+
+.qualtrack-issue-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.qualtrack-issue-card:hover {
+  border-color: #8fb4e4;
+}
+
+.qualtrack-issue-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qualtrack-issue-heading > div {
+  min-width: 0;
+}
+
+.qualtrack-issue-heading h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.qualtrack-issue-reference,
+.qualtrack-issue-shop {
+  color: var(--app-muted);
+  font-size: .8rem;
+  font-weight: 400;
+}
+
+.qualtrack-issue-reference {
+  white-space: nowrap;
+}
+
+.qualtrack-issue-shop {
+  margin: 2px 0 0;
+}
+
+.qualtrack-issue-status {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #e9eef5;
+  color: var(--app-navy);
+  font-size: .8rem;
+}
+
+.qualtrack-issue-preview {
+  margin: 0;
+  color: var(--app-text);
+  font-size: .925rem;
+  line-height: 1.45;
+}
+
+.qualtrack-issue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.qualtrack-issue-actions .qualtrack-priority {
+  min-width: 0;
+  padding: 3px 8px;
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.qualtrack-issue-open {
+  flex-shrink: 0;
+  margin-left: auto;
+  border: 0;
+  padding: 6px 0;
+  background: transparent;
+  color: var(--app-accent);
+  font-size: .875rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qualtrack-issue-open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  content: "";
+}
+
+.qualtrack-issue-open:focus-visible::after {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.qualtrack-issue-dialog-heading button {
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+  background: var(--app-background);
+  color: var(--app-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.qualtrack-issue-dialog-heading button:hover {
+  background: var(--app-soft);
+}
+
+.qualtrack-issue-dialog {
+  box-sizing: border-box;
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 14px;
+  padding: 0;
+  background: #fff;
+  color: var(--app-text);
+  box-shadow: 0 16px 48px #20365230;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.qualtrack-issue-dialog::backdrop {
+  background: #15243ba6;
+}
+
+.qualtrack-issue-dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--app-border);
+  background: #fff;
+}
+
+.qualtrack-issue-dialog-heading h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.qualtrack-issue-dialog-heading button {
+  padding: 8px 14px;
+  font-weight: 650;
+}
+
+.qualtrack-issue-dialog-title {
+  min-width: 0;
+}
+
+.qualtrack-issue-dialog-title > span {
+  color: var(--app-muted);
+  font-size: .8rem;
+}
+
+.qualtrack-issue-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.qualtrack-issue-dialog-actions .qualtrack-issue-status[data-status="open"] {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.qualtrack-issue-dialog-actions .qualtrack-issue-status[data-status="in progress"] {
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.qualtrack-issue-dialog-actions .qualtrack-issue-status[data-status="completed"] {
+  background: #dceee4;
+  color: #285439;
+}
+
+.qualtrack-issue-dialog-actions .qualtrack-issue-status[data-status="unassigned"] {
+  background: #f1e8e3;
+  color: #794a36;
+}
+
+.qualtrack-issue-dialog-body {
+  padding: 16px;
+}
+
+.qualtrack-issue-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 34%);
+  gap: 20px;
+  align-items: start;
+}
+
+.qualtrack-issue-overview.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qualtrack-complaint-overview {
+  min-width: 0;
+}
+
+.qualtrack-issue-overview h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.qualtrack-complaint-overview .qualtrack-complaint-text {
+  margin: 8px 0 18px;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.qualtrack-issue-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 0;
+}
+
+.qualtrack-issue-facts > div {
+  min-width: 0;
+}
+
+.qualtrack-issue-facts dt {
+  color: var(--app-muted);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.qualtrack-issue-facts dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+  font-weight: 550;
+}
+
+.qualtrack-issue-disclosure {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+}
+
+.qualtrack-issue-disclosure summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--app-accent);
+}
+
+.qualtrack-issue-disclosure .qualtrack-workbook-fields {
+  margin-bottom: 0;
+}
+
+@media (max-width: 620px) {
+  .qualtrack-issue-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .qualtrack-issue-dialog-heading {
+    flex-wrap: wrap;
+  }
+
+  .qualtrack-issue-dialog-actions {
+    justify-content: flex-start;
+  }
+}
+
+.qualtrack-issue-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.qualtrack-issue-expand {
+  margin: 0 0 10px;
+}
+
+.qualtrack-issue-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+.qualtrack-issue-footer p {
+  margin: 0;
+}
+
+.qualtrack-one-pager-link {
+  display: inline-block;
+  margin: 10px 14px 0 0;
+  font-weight: 650;
+}
+
+.qualtrack-issue-footer .qualtrack-one-pager-link {
+  margin: 0 0 0 auto;
+  padding: 10px 14px;
+  border-radius: 7px;
+  background: var(--app-accent);
+  color: #fff;
+  text-decoration: none;
+}
+
+.qualtrack-issue-footer .qualtrack-one-pager-link:hover {
+  background: #15447c;
+}
+
+.qualtrack-issue-footer .qualtrack-link {
+  margin: 0;
+}
+
+.one-pager-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--app-soft);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+}
+
+.one-pager-toolbar a,
+.one-pager-toolbar button,
+.one-pager-photo-grid button {
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #bfd1e6;
+  background: #fff;
+  color: var(--app-navy);
+  font: inherit;
+  font-weight: 650;
+}
+
+.one-pager-toolbar button {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: #fff;
+}
+
+.one-pager-toolbar button:disabled {
+  opacity: .55;
+}
+
+.one-pager-section {
+  margin-inline: 0;
+}
+
+.one-pager-section legend {
+  padding-inline: 6px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.one-pager-fields,
+.one-pager-photos,
+.one-pager-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.one-pager-fields label,
+.one-pager-upload {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 650;
+}
+
+.one-pager-fields input,
+.one-pager-fields textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 400;
+}
+
+.one-pager-long-field {
+  grid-column: 1 / -1;
+}
+
+.one-pager-fields textarea {
+  resize: vertical;
+}
+
+.one-pager-photos {
+  align-items: start;
+}
+
+.one-pager-photo-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.one-pager-photo-grid figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.one-pager-photo-grid img {
+  display: block;
+  width: 100%;
+  height: 130px;
+  object-fit: contain;
+  background: var(--app-soft);
+  border-radius: 6px;
+}
+
+.one-pager-photo-grid figcaption {
+  margin-block: 5px;
+  overflow-wrap: anywhere;
+}
+
+.qualtrack-chat-attachments {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  max-height: 10rem;
+  overflow: auto;
+  padding: 0;
+}
+.qualtrack-chat-attachments li {
+  align-items: start;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.qualtrack-chat-attachments li div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qualtrack-chat-attachments span {
+  font-size: 0.85em;
+  margin-inline-start: 0.6em;
+}
+.qualtrack-chat-attachments p {
+  font-size: 0.85em;
+  margin: 0.2rem 0 0;
+}
+
+.qualtrack-vehicle-position {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 390px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-background);
+  font-size: .85rem;
+}
+
+.qualtrack-vehicle-position h3 {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.qualtrack-vehicle-position > .inspection-position {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  margin: 0;
+  gap: 6px;
+}
+
+.qualtrack-vehicle-position .inspection-position > button,
+.qualtrack-vehicle-position .qualtrack-vehicle-actions > button {
+  padding: 5px 8px;
+  font-size: .8rem;
+}
+
+.qualtrack-vehicle-position > p {
+  margin: 0;
+  font-size: .8rem;
+}
+
+.qualtrack-vehicle-position > .qualtrack-vehicle-model {
+  color: var(--app-navy);
+  font-weight: 650;
+}
+
+.qualtrack-vehicle-position > .qualtrack-vehicle-unavailable,
+.qualtrack-vehicle-position > [role="alert"] {
+  flex-basis: 100%;
+}
+
+.qualtrack-vehicle-position button {
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--app-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.qualtrack-vehicle-position button.inspection-primary {
+  background: var(--app-accent);
+  color: white;
+}
+
+.qualtrack-vehicle-position button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.qualtrack-vehicle-position .inspection-marker-image {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.qualtrack-vehicle-position .inspection-position-dialog {
+  background: #fff;
+}
+
+.qualtrack-vehicle-position .inspection-position > .inspection-model-preview {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qualtrack-vehicle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+
+.qualtrack-issue-overview .qualtrack-vehicle-position {
+  display: grid;
+  width: 100%;
+  max-width: 390px;
+  margin: 0;
+  padding: 12px;
+  gap: 10px;
+}
+
+.qualtrack-issue-overview .qualtrack-vehicle-position > .inspection-position {
+  align-items: center;
+  gap: 8px;
+}
+
+.qualtrack-issue-overview .qualtrack-vehicle-position .inspection-position > button:first-of-type {
+  background: var(--app-accent);
+  color: #fff;
+  font-weight: 650;
+}
+
+.qualtrack-manual-issue {
+  max-width: 800px;
+}
+
+.qualtrack-manual-issue > header {
+  margin-bottom: 14px;
+}
+
+.qualtrack-manual-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.qualtrack-manual-fields label {
+  display: grid;
+  gap: 6px;
+  color: var(--app-navy);
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.qualtrack-manual-fields :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-control-radius);
+}
+
+.qualtrack-manual-fields textarea {
+  resize: vertical;
+}
+
+.qualtrack-manual-wide {
+  grid-column: 1 / -1;
+}
+
+.qualtrack-manual-fields > .qualtrack-issue-disclosure {
+  margin: 0;
+}
+
+.qualtrack-manual-optional {
+  margin-top: 12px;
+}
+
+.qualtrack-manual-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.qualtrack-manual-actions .qualtrack-manual-cancel {
+  color: var(--app-accent);
+  background: var(--app-surface);
+}
+
+@media (max-width: 620px) {
+  .qualtrack-manual-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
