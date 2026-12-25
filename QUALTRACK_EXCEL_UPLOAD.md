@@ -21,6 +21,16 @@ For example, if the new workbook contains all **444 existing rows unchanged** an
 2. **Complaint check.** For a different workbook, QualTrack calculates a fingerprint from the stored row values. It ignores **Sr. no**, blank cells, and QualTrack export metadata, so renumbering or moving rows does not create complaints. QualTrack checks both current complaint records and linked historical source rows for the fingerprint.
 3. **Update and review.** If the row values changed, QualTrack looks for a matching complaint ID. A conflicting ID match goes to review. Without a usable ID match, QualTrack can flag a likely match using the VIN and either the escalation date or normalized VOC. Rows with no match become new complaints.
 
+## Detailed escalation trackers and Business Insights
+
+The uploader recognizes individual complaint sheets in multi-sheet escalation workbooks, including trackers with **Escalation Summary-VOC-Complaint Description**, **Administrative Reasons - Categories**, **VIN No.**, **KM**, and full model variant names. The original columns are retained in the complaint details.
+
+The P2 graphs use recorded failure mode, New/Known, ASD, RAYBG, Software/Non-software, MCE and warranty classifications. A later basic tracker that omits one of these columns retains the previous recorded classification when updating a complaint. Missing classifications are shown as unknown.
+
+Detailed trackers can use different escalation dates for the same VIN, so a matching VIN across imports or detailed sheets prompts review even if the dates differ. Compare the complaint details before deciding whether to link the row or create a separate complaint. The UIN field is retained in the source data because it can repeat.
+
+The upload limit is 16 MiB, with a maximum of 5,000 populated rows across the recognized sheets. Formatting beyond the data rows is supported. Summary-only failure-mode matrices, such as the Sierra FM tracker, lack individual complaint records and require a separate source format.
+
 ## When duplicates are still possible
 
 An edited row can become a second complaint if QualTrack can no longer match it. For example, if a row has no stable complaint ID and the VIN is missing, or both the escalation date and VOC changed, QualTrack may treat it as new. Changes to tracked cell values, including action notes or Excel status, can change the row fingerprint.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ComplaintCard } from "../intake/QualityIntake.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
 import EscalationCharts, { batchLabel, categoryLabel, fyLabel } from "./EscalationCharts.jsx";
+import AdvancedCharts from "./AdvancedCharts.jsx";
 import "./QualtrackInsights.css";
 
 const integer = new Intl.NumberFormat();
@@ -205,6 +206,7 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
             {report.coverage.first && <p className="escalation-chart-note">Recorded data: {report.coverage.first} to {report.coverage.last}. Financial years run from April to March.</p>}
             {!!report.missing_dates && <button type="button" className="escalation-missing-dates" onClick={() => select("Complaints with missing escalation dates", { month: "unknown" })}>{report.missing_dates} complaints have no escalation date</button>}
             <EscalationCharts report={report} filters={filters} onSelect={select} />
+            {report.advanced && <AdvancedCharts key={query} report={report.advanced} onSelect={select} />}
           </>}
           <div className="insights-charts">
             <BarChart title="Top reported aggregates" onSelect={select} rows={data.aggregates.map(({ aggregate, count }) => ({

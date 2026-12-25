@@ -1,10 +1,10 @@
 import { memo, useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 
-echarts.use([BarChart, LineChart, AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, LineChart, PieChart, AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
 const palette = ["#3278b8", "#1a9a88", "#d28332", "#8460b7", "#c45757", "#507c91", "#788b37", "#a96a92", "#64748b"];
 const dates = new Intl.DateTimeFormat("en", { month: "short", year: "2-digit", timeZone: "UTC" });
@@ -26,7 +26,8 @@ export function batchLabel(batch) {
   return batch === "unknown" ? "Unknown" : batch.length === 4 ? batch : monthLabel(batch);
 }
 
-function Chart({ title, subtitle, categories, series, onSelect, wide = false, zoom = false }) {
+export function Chart({ title, subtitle, categories, series, onSelect, wide = false, zoom = false, pie = false,
+  tableHeading = "Period", emptyMessage = "No recorded data for this view." }) {
   const container = useRef(null);
   const instance = useRef(null);
   const hasData = Boolean(categories.length && series.some((item) => item.data.some((value) => value != null)));
@@ -52,14 +53,17 @@ function Chart({ title, subtitle, categories, series, onSelect, wide = false, zo
       color: palette,
       animation: false,
       legend: { type: "scroll", top: 0, textStyle: { fontSize: 11, color: "#475569" } },
-      tooltip: { trigger: "axis", confine: true, renderMode: "richText" },
-      grid: { left: 44, right: 20, top: 48, bottom: zoom ? 96 : 58 },
+      tooltip: { trigger: pie ? "item" : "axis", confine: true, renderMode: "richText", ...(pie ? { formatter: "{b}: {c} ({d}%)" } : {}) },
+      ...(!pie ? { grid: { left: 44, right: 20, top: 48, bottom: zoom ? 96 : 58 },
       xAxis: { type: "category", data: categories, axisLabel: { color: "#475569", rotate: categories.length > 10 ? 40 : 0 },
         axisLine: { lineStyle: { color: "#cbd5e1" } }, axisTick: { alignWithLabel: true } },
       yAxis: { type: "value", min: 0, minInterval: 1, axisLabel: { color: "#475569" }, splitLine: { lineStyle: { color: "#e9edf2" } } },
-      dataZoom: zoom ? [{ type: "slider", bottom: 8, height: 20, startValue: Math.max(0, categories.length - 18), endValue: categories.length - 1 }, { type: "inside" }] : [],
+      dataZoom: zoom ? [{ type: "slider", bottom: 8, height: 20, startValue: Math.max(0, categories.length - 18), endValue: categories.length - 1 }, { type: "inside" }] : [] } : {}),
       series: series.map(({ drilldown, ...item }) => ({
         ...item, cursor: drilldown ? "pointer" : "default", emphasis: { focus: "series" },
+        ...(pie ? { radius: ["43%", "68%"], center: ["50%", "56%"],
+          data: item.data.map((value, index) => ({ name: categories[index], value })),
+          label: { formatter: "{b}\n{d}%", color: "#475569" }, emphasis: { scale: true } } : {}),
       })),
     }, { notMerge: true });
     const click = ({ seriesIndex, dataIndex }) => {
@@ -68,20 +72,20 @@ function Chart({ title, subtitle, categories, series, onSelect, wide = false, zo
     };
     chart.on("click", click);
     return () => chart.off("click", click);
-  }, [categories, series, onSelect, zoom, hasData]);
+  }, [categories, series, onSelect, zoom, hasData, pie]);
 
   return (
     <section className={`insights-panel escalation-chart${wide ? " escalation-chart-wide" : ""}`}>
       <h2>{title}</h2>
       {subtitle && <p className="escalation-chart-note">{subtitle}</p>}
       {hasData && <div ref={container} className="escalation-plot" role="img" aria-label={title} />}
-      {!hasData && <p className="escalation-chart-note">No recorded data for this view.</p>}
+      {!hasData && <p className="escalation-chart-note">{emptyMessage}</p>}
       {!!hasData && (
         <details className="escalation-chart-data">
           <summary>View chart data</summary>
           <div className="escalation-table-scroll">
             <table>
-              <thead><tr><th>Period</th>{series.map((item) => <th key={item.name}>{item.name}</th>)}</tr></thead>
+              <thead><tr><th>{tableHeading}</th>{series.map((item) => <th key={item.name}>{item.name}</th>)}</tr></thead>
               <tbody>{categories.map((category, index) => (
                 <tr key={category}><th scope="row">{category}</th>{series.map((item) => {
                   const value = item.data[index];

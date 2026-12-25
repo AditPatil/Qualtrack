@@ -5,10 +5,10 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.features.qualtrack.tasks import now
-from app.features.qualtrack.intake.parser import normalized, read_complaints, suggested_priority, typed_fields
+from app.features.qualtrack.intake.parser import ANALYSIS_HEADERS, complaint_values, detailed_tracker, normalized, read_complaints
 from app.features.qualtrack.models import ComplaintImport, ComplaintSourceRow, ComplaintWorkbook, ImportedComplaint
 
-PARSER_VERSION = "1"
+PARSER_VERSION = "2"
 COUNT_KEYS = ("imported", "updated", "assigned", "unmapped", "duplicates", "review", "skipped")
 
 
@@ -131,16 +131,19 @@ def match_row(db, row, new_ids, touched_ids):
         return "review", None, [item.id for item in candidates], "Complaint ID matches, but the records conflict."
 
     if values["vin"]:
+        detailed = detailed_tracker(values["fields"])
         same_vehicle = db.scalars(select(ImportedComplaint).where(ImportedComplaint.vin == values["vin"]))
         candidates = [
             item.id for item in same_vehicle
-            if item.id not in new_ids
+            if (item.id not in new_ids or (detailed and item.source_sheet != values["source_sheet"]))
             and not (external_id and item.external_id and external_id != item.external_id)
-            and ((values["escalated_on"] is not None and values["escalated_on"] == item.escalated_on)
+            and (detailed or (values["escalated_on"] is not None and values["escalated_on"] == item.escalated_on)
                  or normalized(values["complaint"]) == normalized(item.complaint))
         ]
         if candidates:
-            return "review", None, candidates, "The VIN and escalation date or complaint text match an existing issue."
+            note = ("The detailed tracker VIN matches an existing complaint. Compare dates and the complaint details before linking."
+                    if detailed else "The VIN and escalation date or complaint text match an existing issue.")
+            return "review", None, candidates, note
     complaint = ImportedComplaint(**values)
     db.add(complaint)
     db.flush()
@@ -148,6 +151,13 @@ def match_row(db, row, new_ids, touched_ids):
 
 
 def apply_snapshot(complaint, values):
+    # A later basic tracker may omit the analytics columns entirely. Retain the
+    # recorded classification until the next snapshot supplies that field.
+    incoming = values["fields"]
+    supplied = {normalized(key) for key in incoming}
+    retained = {key: value for key, value in complaint.fields.items()
+                if any(normalized(key) in group and not supplied.intersection(group) for group in ANALYSIS_HEADERS)}
+    values = {**values, "fields": {**retained, **incoming}}
     for key, value in values.items():
         setattr(complaint, key, value)
 
@@ -163,15 +173,10 @@ def resolve_review(db, row_id, complaint_id, expected_fingerprint, refresh_task,
             raise HTTPException(409, "This source row is already linked to another complaint.")
         complaint = existing
     else:
-        keys = {normalized(header): value for header, value in row.fields.items()}
         run = db.get(ComplaintImport, row.run_id)
         values = {
             "fingerprint": row.fingerprint, "source_file": run.filename, "source_sheet": row.sheet,
-            "source_row": row.row_number, "fields": row.fields, "complaint": keys["voc"],
-            "car_line": keys.get("car line", ""), "model": keys.get("model", ""),
-            "reason": keys.get("administrative reason", ""), "aggregate": keys.get("aggregate", ""),
-            "escalation_date": keys.get("escalation date", ""),
-            "excel_priority": suggested_priority(keys.get("administrative reason", "")), **typed_fields(row.fields),
+            "source_row": row.row_number, **complaint_values(row.fields),
         }
         if complaint_id is None:
             complaint = ImportedComplaint(**values)

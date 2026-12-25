@@ -20,6 +20,7 @@ from app.features.qualtrack.tasks import ActiveShop, Priority, ShopTaskInput, ad
 from app.features.qualtrack.intake.parser import MAX_UPLOAD_BYTES, car_line_shop, normalized, row_fingerprint, typed_fields
 from app.features.qualtrack.filters import ComplaintTextFilters, complaint_text_conditions
 from app.features.qualtrack.insights import InsightFilters, complaint_insights, insight_conditions, report_insights
+from app.features.qualtrack.advanced_insights import advanced_analysis
 from app.features.qualtrack.models import (
     ComplaintImport, ComplaintSourceRow, ComplaintVehiclePosition, ComplaintWorkbook, ImportedComplaint, QualityTask,
 )
@@ -38,7 +39,7 @@ def upload_complaints(db: Database, file: UploadFile):
         raise HTTPException(422, "Choose an Excel .xlsx file.")
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "The Excel file exceeds the 12 MB upload limit.")
+        raise HTTPException(413, "The Excel file exceeds the 16 MB upload limit.")
     return upload_tracker(db, filename[:255], data, route_complaints, refresh_task)
 
 
@@ -71,19 +72,30 @@ def insights(db: Database, filters: Annotated[InsightFilters, Query()]):
 
 @router.get("/insights/report", dependencies=[Depends(require_enabled)])
 def insights_report(db: Database, filters: Annotated[InsightFilters, Query()]):
-    return report_insights(db, filters)
+    report = report_insights(db, filters)
+    report["advanced"], _ = advanced_analysis(db, filters, report["months"])
+    return report
 
 
 class ComplaintFilters(InsightFilters, ComplaintTextFilters):
     view: ComplaintView = "all"
+    p2_metric: Literal["failure_modes", "asd", "raybg", "mce", "warranty", "mode"] | None = None
+    p2_bucket: str = Field(default="", max_length=64)
+    p2_period: str = Field(default="", max_length=32)
 
 
 class ComplaintPageFilters(ComplaintFilters):
     offset: int = Field(default=0, ge=0)
 
 
-def filtered_complaints(filters):
-    return complaint_statement(filters.view).where(*insight_conditions(filters), *complaint_text_conditions(filters))
+def filtered_complaints(db, filters):
+    statement = complaint_statement(filters.view).where(*insight_conditions(filters), *complaint_text_conditions(filters))
+    if filters.p2_metric:
+        scope = InsightFilters.model_validate(filters.model_dump())
+        _, selections = advanced_analysis(db, scope)
+        ids = selections.get((filters.p2_metric, filters.p2_bucket, filters.p2_period), set())
+        statement = statement.where(ImportedComplaint.id.in_(sorted(ids)))
+    return statement
 
 
 def public_complaint(complaint, shop, status, workbook_id=None, filename=None, sheet=None, row_number=None):
@@ -100,7 +112,7 @@ def public_complaint(complaint, shop, status, workbook_id=None, filename=None, s
 
 @router.get("/complaints", dependencies=[Depends(require_enabled)])
 def list_complaints(db: Database, filters: Annotated[ComplaintPageFilters, Query()]):
-    statement = filtered_complaints(filters)
+    statement = filtered_complaints(db, filters)
     total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
     rows = db.execute(statement.offset(filters.offset).limit(PAGE_SIZE))
     return {
@@ -294,7 +306,7 @@ def spreadsheet_response(contents, filename):
 
 @router.get("/complaints/export.xlsx", dependencies=[Depends(require_enabled)])
 def export_complaints(db: Database, filters: Annotated[ComplaintFilters, Query()]):
-    rows = db.execute(filtered_complaints(filters)).all()
+    rows = db.execute(filtered_complaints(db, filters)).all()
     columns = {"car line": "Car line", "model": "Model", "administrative reason": "Administrative Reason", "voc": "VOC"}
     for complaint, *_ in rows:
         for header in complaint.fields:
@@ -308,6 +320,10 @@ def export_complaints(db: Database, filters: Annotated[ComplaintFilters, Query()
                   "QualTrack Status", "QualTrack Source File", "QualTrack Source Sheet", "QualTrack Source Row"])
     for complaint, shop, status, _, filename, source_sheet, row_number in rows:
         raw = {normalized(header): value for header, value in complaint.fields.items()}
+        for key, value in (("car line", complaint.car_line), ("model", complaint.model),
+                           ("administrative reason", complaint.reason), ("voc", complaint.complaint)):
+            if not raw.get(key):
+                raw[key] = value
         values = [raw.get(key, "") for key in columns]
         values.extend([complaint.id, (SHOPS | LEGACY_SHOPS).get(shop, ""),
                        PRIORITIES.get(complaint.excel_priority, ""), STATUSES.get(status, ""),
