@@ -14,6 +14,7 @@ from app.features.qualtrack.filters import (
     ComplaintTextFilters, EscalationDates, complaint_text_conditions, escalation_date_conditions,
 )
 from app.features.qualtrack.models import ImportedComplaint, QualityTask, TaskEvent
+from app.features.qualtrack.vehicle_history import vehicle_summaries
 
 ActiveShop = Literal["punch_altroz", "harrier_safari", "nexon", "curvv", "tiago_tigor", "sierra"]
 Shop = ActiveShop | Literal["nexon_curvv", "ev"]
@@ -109,7 +110,7 @@ def list_tasks(db: Database, filters: Annotated[TaskFilters, Query()]):
     shop = filters.shop
     statement = (
         select(QualityTask, ImportedComplaint.reason, ImportedComplaint.id,
-               ImportedComplaint.model, ImportedComplaint.escalation_date)
+               ImportedComplaint.model, ImportedComplaint.escalation_date, ImportedComplaint.vin)
         .outerjoin(ImportedComplaint, ImportedComplaint.task_id == QualityTask.id)
         .where(QualityTask.inspection_id.is_(None))
     )
@@ -129,13 +130,15 @@ def list_tasks(db: Database, filters: Annotated[TaskFilters, Query()]):
         *complaint_text_conditions(filters, QualityTask.part, QualityTask.sub_part, QualityTask.defect, QualityTask.notes),
     )
     rank = case(PRIORITIES_ORDER, value=QualityTask.priority, else_=len(PRIORITIES_ORDER))
-    rows = db.execute(statement.order_by(rank, QualityTask.updated_at.desc(), QualityTask.id.desc()))
+    rows = db.execute(statement.order_by(rank, QualityTask.updated_at.desc(), QualityTask.id.desc())).all()
+    summaries = vehicle_summaries(db, [row[5] for row in rows])
     return [
         {"id": task.id, "version": task.version, "shop": task.shop, "status": task.status,
          "priority": task.priority, "administrative_reason": reason, "complaint_id": complaint_id,
          "model": model, "escalation_date": escalation_date, "inspection_id": None, "part": task.part,
-         "sub_part": task.sub_part, "defect": task.defect, "notes": task.notes, "image_url": None}
-        for task, reason, complaint_id, model, escalation_date in rows
+         "sub_part": task.sub_part, "defect": task.defect, "notes": task.notes, "image_url": None,
+         "vin": vin, "vehicle_history": summaries.get(vin)}
+        for task, reason, complaint_id, model, escalation_date, vin in rows
     ]
 
 

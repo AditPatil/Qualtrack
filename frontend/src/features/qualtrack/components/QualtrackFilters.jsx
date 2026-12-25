@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 
 const textFields = [
-  ["search", "Search", "Complaint text or component"],
+  ["search", "Search", "Complaint, component or VIN"],
+  ["vin", "VIN", "Full or partial VIN"],
   ["car_line", "Car line", "e.g. Nexon"],
   ["model", "Model", "e.g. Pure"],
   ["reason", "Administrative reason", "e.g. Repeat complaint"],

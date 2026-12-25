@@ -21,6 +21,7 @@ from app.features.qualtrack.intake.parser import MAX_UPLOAD_BYTES, car_line_shop
 from app.features.qualtrack.filters import ComplaintTextFilters, complaint_text_conditions
 from app.features.qualtrack.insights import InsightFilters, complaint_insights, insight_conditions, report_insights
 from app.features.qualtrack.advanced_insights import advanced_analysis
+from app.features.qualtrack.vehicle_history import vehicle_history, vehicle_summaries
 from app.features.qualtrack.models import (
     ComplaintImport, ComplaintSourceRow, ComplaintVehiclePosition, ComplaintWorkbook, ImportedComplaint, QualityTask,
 )
@@ -100,7 +101,7 @@ def filtered_complaints(db, filters):
 
 def public_complaint(complaint, shop, status, workbook_id=None, filename=None, sheet=None, row_number=None):
     return {
-        "id": complaint.id, "task_id": complaint.task_id, "shop": shop, "priority": complaint.excel_priority,
+        "id": complaint.id, "task_id": complaint.task_id, "shop": shop, "priority": complaint.excel_priority, "vin": complaint.vin,
         "status": status, "complaint": complaint.complaint, "car_line": complaint.car_line,
         "model": complaint.model, "reason": complaint.reason, "aggregate": complaint.aggregate,
         "escalation_date": complaint.escalation_date, "mileage_km": complaint.mileage_km,
@@ -114,10 +115,11 @@ def public_complaint(complaint, shop, status, workbook_id=None, filename=None, s
 def list_complaints(db: Database, filters: Annotated[ComplaintPageFilters, Query()]):
     statement = filtered_complaints(db, filters)
     total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
-    rows = db.execute(statement.offset(filters.offset).limit(PAGE_SIZE))
+    rows = db.execute(statement.offset(filters.offset).limit(PAGE_SIZE)).all()
+    summaries = vehicle_summaries(db, [row[0].vin for row in rows])
     return {
         "total": total, "limit": PAGE_SIZE,
-        "items": [public_complaint(*row) for row in rows],
+        "items": [{**public_complaint(*row), "vehicle_history": summaries.get(row[0].vin)} for row in rows],
     }
 
 
@@ -365,7 +367,15 @@ def get_complaint(complaint_id: int, db: Database):
     ).one_or_none()
     if row is None:
         raise HTTPException(404, "Complaint was not found.")
-    return public_complaint(*row)
+    return {**public_complaint(*row), "vehicle_history": vehicle_summaries(db, [row[0].vin]).get(row[0].vin)}
+
+
+@router.get("/complaints/{complaint_id}/vehicle-history", dependencies=[Depends(require_enabled)])
+def complaint_vehicle_history(complaint_id: int, db: Database):
+    complaint = existing_complaint(db, complaint_id)
+    if not complaint.vin:
+        raise HTTPException(422, "This complaint has no recorded VIN.")
+    return vehicle_history(db, complaint.vin)
 
 
 def complaint_vehicle_model(complaint):

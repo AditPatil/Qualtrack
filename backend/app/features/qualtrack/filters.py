@@ -25,6 +25,7 @@ class ComplaintTextFilters(BaseModel):
     model: FilterText | None = None
     reason: FilterText | None = None
     search: FilterText | None = None
+    vin: FilterText | None = None
 
 
 def escalation_date_conditions(filters):
@@ -42,12 +43,13 @@ def complaint_text_conditions(filters, *task_columns):
         (filters.car_line, ImportedComplaint.car_line),
         (filters.model, ImportedComplaint.model),
         (filters.reason, ImportedComplaint.reason),
+        (filters.vin, ImportedComplaint.vin),
     ):
         if value:
             conditions.append(column.icontains(value, autoescape=True))
 
     if filters.search:
         columns = (ImportedComplaint.complaint, ImportedComplaint.car_line, ImportedComplaint.model,
-                   ImportedComplaint.reason, ImportedComplaint.aggregate, *task_columns)
+                   ImportedComplaint.reason, ImportedComplaint.aggregate, ImportedComplaint.vin, *task_columns)
         conditions.append(or_(*(column.icontains(filters.search, autoescape=True) for column in columns)))
     return conditions

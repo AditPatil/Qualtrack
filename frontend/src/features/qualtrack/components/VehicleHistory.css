@@ -1,0 +1,23 @@
+.vehicle-history-card { padding: 10px 12px; background: var(--app-soft); border: 1px solid var(--app-border); border-radius: 8px; font-size: .82rem; }
+.vehicle-history-card-heading { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; justify-content: space-between; }
+.vehicle-history-vin { font-family: monospace; color: var(--app-muted); overflow-wrap: anywhere; }
+.vehicle-history-card p { margin: 5px 0; line-height: 1.5; }
+.vehicle-history-card > button { margin-top: 3px; }
+.vehicle-history-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 10px; margin: 0 0 18px; }
+.vehicle-history-stats > div { border: 1px solid var(--app-border); border-radius: 8px; padding: 12px; }
+.vehicle-history-stats dt { font-size: .8rem; color: var(--app-muted); }
+.vehicle-history-stats dd { margin: 4px 0 0; font-weight: 650; }
+.vehicle-history-warning { padding: 9px 12px; background: #fff4de; color: #87501a; border-radius: 6px; font-size: .85rem; }
+.vehicle-timeline-list { list-style: none; margin: 20px 0 0 10px; padding: 0 0 0 24px; border-left: 2px solid var(--app-border); display: grid; gap: 14px; }
+.vehicle-timeline-list > li { position: relative; padding: 14px; border: 1px solid var(--app-border); border-radius: 10px; min-width: 0; }
+.vehicle-timeline-list > li::before { content: ""; position: absolute; left: -31px; top: 20px; width: 12px; height: 12px; border-radius: 50%; background: var(--app-accent); border: 2px solid white; }
+.vehicle-timeline-current { background: var(--app-soft); }
+.vehicle-timeline-heading { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; }
+.vehicle-timeline-heading span { font-size: .85rem; color: var(--app-muted); }
+.vehicle-timeline-meta { font-size: .85rem; color: var(--app-muted); margin: 7px 0; }
+.vehicle-timeline-voc, .vehicle-timeline-details dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vehicle-timeline-details { margin: 10px 0; }
+.vehicle-timeline-details summary { cursor: pointer; font-weight: 600; }
+.vehicle-timeline-details dt { font-size: .8rem; font-weight: 650; margin-top: 10px; }
+.vehicle-timeline-details dd { margin: 4px 0; }
+.vehicle-timeline-details ul { padding-left: 20px; font-size: .85rem; }

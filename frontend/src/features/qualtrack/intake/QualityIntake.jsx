@@ -3,6 +3,7 @@ import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
 import QualityImportRecords from "./QualityImportRecords.jsx";
 import QualtrackFilters from "../components/QualtrackFilters.jsx";
 import IssueCard from "../components/QualtrackIssueCard.jsx";
+import VehicleHistory from "../components/VehicleHistory.jsx";
 import IssueVehiclePosition from "../components/IssueVehiclePosition.jsx";
 import ManualIssueForm from "./ManualIssueForm.jsx";
 import { onePagerPath } from "../navigation.js";
@@ -25,6 +26,7 @@ export function ComplaintCard({ item, config, showShop = true }) {
       administrativeReason={item.reason}
       status={item.task_id ? config.statuses[item.status] || item.status : "Unassigned"}
       text={item.complaint}
+      vehicleHistory={<VehicleHistory complaintId={item.id} vin={item.vin} summary={item.vehicle_history} config={config} />}
     >
       <ComplaintDetails item={item} config={config} />
     </IssueCard>

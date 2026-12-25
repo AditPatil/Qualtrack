@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
+import { qualtrackRequest } from "../api.js";
 
 export default function useQualtrackData(path) {
   const [result, setResult] = useState(null);

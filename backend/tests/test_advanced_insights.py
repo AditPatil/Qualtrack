@@ -14,6 +14,7 @@ from app.features.qualtrack.insights import InsightFilters
 from app.features.qualtrack.intake.parser import complaint_values, read_complaints
 from app.features.qualtrack.intake.workbooks import apply_snapshot, resolve_review, upload_tracker
 from app.features.qualtrack.models import ComplaintSourceRow, ImportedComplaint
+from app.features.qualtrack.vehicle_history import vehicle_history, vehicle_summaries
 
 
 HEADERS = ["Escalation date", "Model", "VIN No.", "Aggregate", "Escalation Summary-VOC-Complaint Description",
@@ -109,6 +110,27 @@ class AdvancedInsightsTests(unittest.TestCase):
         report, _ = advanced_analysis(self.db, InsightFilters())
         self.assertEqual(report["coverage"]["failure_modes"], 1)
         self.assertEqual(report["coverage"]["warranty_complaints"], 1)
+
+    def test_vehicle_history_orders_occurrences_and_excludes_pending_review(self):
+        content = workbook_bytes({"Nexon": [
+            raw_row(date(2026, 6, 1), "Nexon XZ", 1, "Battery discharge", "Known", "S", "B", "MCE2", "Within warranty"),
+            raw_row(date(2026, 4, 1), "Nexon XZA", 1, "Battery discharge", "New", "A", "R", "Pre MCE2", "Out of warranty"),
+            raw_row(date(2026, 5, 1), "Nexon XZ", 2, "Connector failure", "New", "D", "Y", "MCE", None),
+        ]})
+        rows = read_complaints(content, "trackers.xlsx")
+        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        self.db.commit()
+        pending = workbook_bytes({"Nexon": [raw_row(date(2026, 7, 1), "Nexon XZ", 1, "Battery discharge", "Known", "S", "B", "MCE2", None)]})
+        result = upload_tracker(self.db, "new.xlsx", pending, route_complaints, refresh_task)
+        self.assertEqual(result["review"], 1)
+        vin = rows[0]["vin"]
+        history = vehicle_history(self.db, vin)
+        self.assertEqual(history["summary"], vehicle_summaries(self.db, [vin])[vin])
+        self.assertEqual(history["summary"]["total"], 2)
+        self.assertEqual(history["summary"]["repeated_modes"], 1)
+        self.assertEqual([item["date"] for item in history["complaints"]], [date(2026, 4, 1), date(2026, 6, 1)])
+        self.assertEqual([item["recurrence"] for item in history["complaints"]], ["first", "recurring"])
+        self.assertEqual(len(history["pending_review"]), 1)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import IssueCard from "../components/QualtrackIssueCard.jsx";
+import VehicleHistory from "../components/VehicleHistory.jsx";
 import QualtrackFilters from "../components/QualtrackFilters.jsx";
 import { onePagerPath } from "../navigation.js";
 
@@ -25,6 +26,7 @@ function TaskCard({ task, config, editable, onSaved, assignedOnly }) {
       administrativeReason={task.administrative_reason}
       status={config.statuses[task.status] || task.status}
       text={task.defect}
+      vehicleHistory={<VehicleHistory complaintId={task.complaint_id} vin={task.vin} summary={task.vehicle_history} config={config} />}
     >
       <TaskDetails task={task} config={config} editable={editable} onSaved={onSaved} onePagerHref={onePagerHref} />
     </IssueCard>

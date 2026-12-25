@@ -41,7 +41,7 @@ export function IssueDialog({ title, issueId, referenceType, priority, badge, st
 }
 
 export default function IssueCard({
-  title, issueId, referenceType, shop, priority, priorityLabel, administrativeReason, status, text, children,
+  title, issueId, referenceType, shop, priority, priorityLabel, administrativeReason, status, text, vehicleHistory, children,
 }) {
   const [open, setOpen] = useState(false);
   const headingId = useId();
@@ -58,6 +58,7 @@ export default function IssueCard({
         <span className="qualtrack-issue-status">{status}</span>
       </header>
       <p className="qualtrack-issue-preview qualtrack-issue-clamp">{text}</p>
+      {vehicleHistory}
       <footer className="qualtrack-issue-actions">
         {badge && <span className={"qualtrack-priority " + (priority || "")}>{badge}</span>}
         <button type="button" className="qualtrack-issue-open" id={actionId}
