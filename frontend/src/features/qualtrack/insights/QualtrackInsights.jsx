@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ComplaintCard } from "../intake/QualityIntake.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
-import EscalationCharts, { batchLabel, categoryLabel, fyLabel } from "./EscalationCharts.jsx";
+import EscalationCharts, { EscalationOverview, batchLabel, categoryLabel, fyLabel } from "./EscalationCharts.jsx";
 import AdvancedCharts from "./AdvancedCharts.jsx";
+import InsightDisclosure, { InsightSections } from "./InsightDisclosure.jsx";
 import "./QualtrackInsights.css";
 
 const integer = new Intl.NumberFormat();
@@ -11,11 +12,11 @@ function Choices({ options }) {
   return Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>);
 }
 
-function BarChart({ title, rows, onSelect, color = "green" }) {
+function BarChart({ title, rows, onSelect, color = "green", showTitle = true }) {
   const max = Math.max(1, ...rows.map((row) => row.count));
   return (
     <section className="insights-panel">
-      <h2>{title}</h2>
+      {showTitle && <h2>{title}</h2>}
       {!rows.length && <p>No complaints in this view.</p>}
       <ul className="insights-bars">
         {rows.map((row) => (
@@ -34,7 +35,7 @@ function BarChart({ title, rows, onSelect, color = "green" }) {
   );
 }
 
-function ShopChart({ rows, shops, priorities, onSelect }) {
+function ShopChart({ rows, shops, priorities, onSelect, showTitle = true }) {
   const groups = Object.entries(shops).map(([shop, label]) => {
     const segments = Object.entries(priorities).map(([priority, name]) => ({
       priority, name, count: rows.find((row) => row.shop === shop && row.priority === priority)?.count || 0,
@@ -44,7 +45,7 @@ function ShopChart({ rows, shops, priorities, onSelect }) {
   const max = Math.max(1, ...groups.map((group) => group.total));
   return (
     <section className="insights-panel insights-shop-panel">
-      <h2>Complaints by shop and priority</h2>
+      {showTitle && <h2>Complaints by shop and priority</h2>}
       <ul className="insights-legend">
         {Object.entries(priorities).map(([priority, name]) => (
           <li key={priority}><span className={"insights-dot " + priority} aria-hidden="true" />{name}</li>
@@ -162,7 +163,7 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
   }
 
   return (
-    <div className="qualtrack-insights">
+    <InsightSections>
       <div className="qualtrack-controls insights-panel insights-filters" aria-label="Dashboard filters">
         <label>Financial year<select value={selectedYear || (filters.date_from || filters.date_to ? "custom" : "")} onChange={changeYear}>
           <option value="">All financial years</option>
@@ -205,19 +206,28 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
           {report && <>
             {report.coverage.first && <p className="escalation-chart-note">Recorded data: {report.coverage.first} to {report.coverage.last}. Financial years run from April to March.</p>}
             {!!report.missing_dates && <button type="button" className="escalation-missing-dates" onClick={() => select("Complaints with missing escalation dates", { month: "unknown" })}>{report.missing_dates} complaints have no escalation date</button>}
-            <EscalationCharts report={report} filters={filters} onSelect={select} />
-            {report.advanced && <AdvancedCharts key={query} report={report.advanced} onSelect={select} />}
           </>}
-          <div className="insights-charts">
-            <BarChart title="Top reported aggregates" onSelect={select} rows={data.aggregates.map(({ aggregate, count }) => ({
-              key: aggregate, count, label: aggregate || "Unknown", filter: { aggregate },
-            }))} />
-            <ShopChart rows={data.shops} shops={shops} priorities={priorities} onSelect={select} />
+          <div className="insights-overview">
+            {report && <EscalationOverview report={report} onSelect={select} />}
+            <InsightDisclosure sectionId="overview-aggregates" title="Top reported aggregates" defaultOpen>
+              <BarChart title="Top reported aggregates" showTitle={false} onSelect={select} rows={data.aggregates.map(({ aggregate, count }) => ({
+                key: aggregate, count, label: aggregate || "Unknown", filter: { aggregate },
+              }))} />
+            </InsightDisclosure>
+          </div>
+          <div className="insights-report-groups">
+            {report && <>
+              <EscalationCharts report={report} filters={filters} onSelect={select} />
+              {report.advanced && <AdvancedCharts key={query} report={report.advanced} onSelect={select} />}
+            </>}
+            <InsightDisclosure sectionId="shop-workload" title="Complaints by shop and priority" description="Shop workload and priority breakdown">
+              <ShopChart rows={data.shops} shops={shops} priorities={priorities} onSelect={select} showTitle={false} />
+            </InsightDisclosure>
           </div>
           {selection && <Drilldown key={JSON.stringify(selection)} config={config} filters={filters}
             selection={selection} anchor={anchor} onClose={() => setSelection(null)} />}
         </>
       )}
-    </div>
+    </InsightSections>
   );
 }

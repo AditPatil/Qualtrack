@@ -48,11 +48,11 @@ export default function Qualtrack() {
 
 
   return (
-    <main onClick={navigate} className={"service-portal" + (showHome ? " qualtrack-home" : " qualtrack-workspace")}>
+    <main onClick={navigate} className={"service-portal" + (showHome ? " qualtrack-home" : " qualtrack-workspace") + (showInsights ? " qualtrack-insights-page" : "")}>
       <div className={"service-portal-content" + (showHome ? " qualtrack-home-grid" : "")}>
         <nav className="qualtrack-nav" aria-label="QualTrack">
-          {!showHome && <a className="service-back" aria-label={showHome ? "Back to Qualtron" : undefined} href={complaintId ? (shop ? SHOP_PATH + shop : QUALITY) : !showHome ? "/qualtrack" : "/"}>
-            {showHome ? <span aria-hidden="true">←</span> : complaintId && shop ? "Back to shop queue" : complaintId ? "Back to Quality" : "Back to QualTrack"}
+          {!showHome && <a className={"service-back" + (showInsights ? " insights-floating-back" : "")} aria-label={showInsights ? "Back to QualTrack" : undefined} href={complaintId ? (shop ? SHOP_PATH + shop : QUALITY) : "/qualtrack"}>
+            {showInsights ? <><span aria-hidden="true">←</span> Back</> : complaintId && shop ? "Back to shop queue" : complaintId ? "Back to Quality" : "Back to QualTrack"}
           </a>}
           {showHome && <h1>QualTrack</h1>}
         </nav>

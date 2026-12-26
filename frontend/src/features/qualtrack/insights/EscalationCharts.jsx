@@ -3,6 +3,7 @@ import * as echarts from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+import InsightDisclosure from "./InsightDisclosure.jsx";
 
 echarts.use([BarChart, LineChart, PieChart, AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
@@ -27,10 +28,11 @@ export function batchLabel(batch) {
 }
 
 export function Chart({ title, subtitle, categories, series, onSelect, wide = false, zoom = false, pie = false,
-  tableHeading = "Period", emptyMessage = "No recorded data for this view." }) {
+  tableHeading = "Period", emptyMessage = "No recorded data for this view.", showTitle = true, compact = false }) {
   const container = useRef(null);
   const instance = useRef(null);
   const hasData = Boolean(categories.length && series.some((item) => item.data.some((value) => value != null)));
+  const showLegend = !compact || pie || series.length > 1;
 
   useEffect(() => {
     if (!hasData) return;
@@ -52,9 +54,9 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
       aria: { enabled: true },
       color: palette,
       animation: false,
-      legend: { type: "scroll", top: 0, textStyle: { fontSize: 11, color: "#475569" } },
+      legend: { show: showLegend, type: "scroll", top: 0, textStyle: { fontSize: 11, color: "#475569" } },
       tooltip: { trigger: pie ? "item" : "axis", confine: true, renderMode: "richText", ...(pie ? { formatter: "{b}: {c} ({d}%)" } : {}) },
-      ...(!pie ? { grid: { left: 44, right: 20, top: 48, bottom: zoom ? 96 : 58 },
+      ...(!pie ? { grid: { left: 44, right: 20, top: showLegend ? 42 : 15, bottom: zoom ? 90 : compact ? 32 : 48 },
       xAxis: { type: "category", data: categories, axisLabel: { color: "#475569", rotate: categories.length > 10 ? 40 : 0 },
         axisLine: { lineStyle: { color: "#cbd5e1" } }, axisTick: { alignWithLabel: true } },
       yAxis: { type: "value", min: 0, minInterval: 1, axisLabel: { color: "#475569" }, splitLine: { lineStyle: { color: "#e9edf2" } } },
@@ -72,11 +74,11 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
     };
     chart.on("click", click);
     return () => chart.off("click", click);
-  }, [categories, series, onSelect, zoom, hasData, pie]);
+  }, [categories, series, onSelect, zoom, hasData, pie, showLegend, compact]);
 
   return (
-    <section className={`insights-panel escalation-chart${wide ? " escalation-chart-wide" : ""}`}>
-      <h2>{title}</h2>
+    <section className={`insights-panel escalation-chart${wide ? " escalation-chart-wide" : ""}${compact ? " escalation-chart-compact" : ""}`}>
+      {showTitle && <h2>{title}</h2>}
       {subtitle && <p className="escalation-chart-note">{subtitle}</p>}
       {hasData && <div ref={container} className="escalation-plot" role="img" aria-label={title} />}
       {!hasData && <p className="escalation-chart-note">{emptyMessage}</p>}
@@ -121,6 +123,17 @@ function quarterRange(year, quarter, cutoff) {
   return { date_from: start, date_to: cutoff && cutoff < end ? cutoff : end };
 }
 
+export function EscalationOverview({ report, onSelect }) {
+  const months = report.months.slice(-6);
+  return (
+    <InsightDisclosure sectionId="overview-monthly" title="Monthly escalations" defaultOpen>
+      <Chart title="Monthly escalations" showTitle={false} compact subtitle="Latest six months within the selected period."
+        categories={months.map(monthLabel)} onSelect={onSelect}
+        series={[monthlySeries("Complaints", report.monthly_counts.slice(-6), months)]} />
+    </InsightDisclosure>
+  );
+}
+
 export default memo(function EscalationCharts({ report, filters, onSelect }) {
   const months = report.months;
   const labels = months.map(monthLabel);
@@ -130,32 +143,39 @@ export default memo(function EscalationCharts({ report, filters, onSelect }) {
   const cutoff = filters.date_to || report.coverage.last;
   return (
     <>
-      <div className="insights-charts escalation-charts">
-        <Chart title="Monthly escalation trend" subtitle={baselineNote} categories={labels} onSelect={onSelect} wide zoom={months.length > 18}
-          series={[monthlySeries("Complaints", report.monthly_counts, months), ...averageSeries(report.averages, months)]} />
-        <Chart title="Model-wise escalation trend" subtitle="Monthly escalations by vehicle model." categories={labels} onSelect={onSelect} wide zoom={months.length > 18}
-          series={report.vehicle_trends.map(({ key, counts }) => monthlySeries(categoryLabel(key), counts, months, { vehicle: key }, "line"))} />
-        <Chart title="Financial year and quarter comparison" subtitle="Available historical quarters through the reporting end date. Missing quarters appear blank." categories={["Q1 · Apr–Jun", "Q2 · Jul–Sep", "Q3 · Oct–Dec", "Q4 · Jan–Mar"]} onSelect={onSelect}
-          series={report.fiscal_comparison.map(({ year, quarters }) => ({ name: `${fyLabel(year)} (${quarters.reduce((sum, quarter) => sum + quarter.months, 0)} mo.)`, type: "bar", barMaxWidth: 36,
-            data: quarters.map(({ count }) => count),
-            drilldown: (index) => quarters[index].count === null ? null : ({ label: `${fyLabel(year)} Q${index + 1} (${quarters[index].months} recorded mo.)`, filter: quarterRange(year, index + 1, cutoff) }),
-          }))} />
-        <Chart title="Production batch-wise complaints" subtitle="Complaints in the selected reporting period, grouped by vehicle production month or known production year." categories={report.production_batches.map(({ batch }) => batchLabel(batch))} onSelect={onSelect} zoom={report.production_batches.length > 12}
+      <InsightDisclosure sectionId="escalation-trends" title="Escalation trends" description="Monthly, model-wise and financial year comparisons">
+        <InsightDisclosure sectionId="monthly-trend" title="Monthly escalation trend" nested>
+          <Chart title="Monthly escalation trend" showTitle={false} subtitle={baselineNote} categories={labels} onSelect={onSelect} wide zoom={months.length > 18}
+            series={[monthlySeries("Complaints", report.monthly_counts, months), ...averageSeries(report.averages, months)]} />
+        </InsightDisclosure>
+        <InsightDisclosure sectionId="model-trend" title="Model-wise escalation trend" nested>
+          <Chart title="Model-wise escalation trend" showTitle={false} subtitle="Monthly escalations by vehicle model." categories={labels} onSelect={onSelect} wide zoom={months.length > 18}
+            series={report.vehicle_trends.map(({ key, counts }) => monthlySeries(categoryLabel(key), counts, months, { vehicle: key }, "line"))} />
+        </InsightDisclosure>
+        <InsightDisclosure sectionId="quarter-trend" title="Financial year and quarter comparison" nested>
+          <Chart title="Financial year and quarter comparison" showTitle={false} subtitle="Available historical quarters through the reporting end date. Missing quarters appear blank." categories={["Q1 · Apr–Jun", "Q2 · Jul–Sep", "Q3 · Oct–Dec", "Q4 · Jan–Mar"]} onSelect={onSelect}
+            series={report.fiscal_comparison.map(({ year, quarters }) => ({ name: `${fyLabel(year)} (${quarters.reduce((sum, quarter) => sum + quarter.months, 0)} mo.)`, type: "bar", barMaxWidth: 36,
+              data: quarters.map(({ count }) => count),
+              drilldown: (index) => quarters[index].count === null ? null : ({ label: `${fyLabel(year)} Q${index + 1} (${quarters[index].months} recorded mo.)`, filter: quarterRange(year, index + 1, cutoff) }),
+            }))} />
+        </InsightDisclosure>
+      </InsightDisclosure>
+      <InsightDisclosure sectionId="production-batch" title="Production batch-wise complaints" description="Escalations by vehicle production month or year">
+        <Chart title="Production batch-wise complaints" showTitle={false} subtitle="Complaints in the selected reporting period, grouped by vehicle production month or known production year." categories={report.production_batches.map(({ batch }) => batchLabel(batch))} onSelect={onSelect} zoom={report.production_batches.length > 12}
           series={[{ name: "Complaints", type: "bar", barMaxWidth: 32, data: report.production_batches.map(({ count }) => count),
             drilldown: (index) => ({ label: `Production batch · ${batchLabel(report.production_batches[index].batch)}`, filter: { production_batch: report.production_batches[index].batch } }),
           }]} />
-      </div>
-      <section className="escalation-section" aria-labelledby="aggregate-trends-heading">
-        <h2 id="aggregate-trends-heading">Aggregate-wise monthly trends</h2>
+      </InsightDisclosure>
+      <InsightDisclosure sectionId="aggregate-trends" title="Aggregate-wise monthly trends" description={`${report.aggregate_trends.length} aggregate charts`}>
         <p className="escalation-chart-note">{baselineNote}</p>
-        <div className="insights-charts escalation-charts">
-          {report.aggregate_trends.map(({ key, counts, averages }) => (
-            <Chart key={key} title={categoryLabel(key)} categories={labels} onSelect={onSelect} zoom={months.length > 18}
+        {report.aggregate_trends.map(({ key, counts, averages }) => (
+          <InsightDisclosure key={key} sectionId={`aggregate-${key}`} title={categoryLabel(key)} nested>
+            <Chart title={categoryLabel(key)} showTitle={false} categories={labels} onSelect={onSelect} zoom={months.length > 18}
               series={[monthlySeries("Complaints", counts, months, { aggregate_group: key }), ...averageSeries(averages, months)]} />
-          ))}
-        </div>
+          </InsightDisclosure>
+        ))}
         {!report.aggregate_trends.length && <p>No aggregate data for this view.</p>}
-      </section>
+      </InsightDisclosure>
     </>
   );
 });
