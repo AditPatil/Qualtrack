@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import IssueCard from "../components/QualtrackIssueCard.jsx";
 import VehicleHistory from "../components/VehicleHistory.jsx";
+import ShopWork from "../components/ShopWork.jsx";
 import QualtrackFilters from "../components/QualtrackFilters.jsx";
 import { onePagerPath } from "../navigation.js";
 
@@ -86,6 +87,7 @@ function TaskDetails({ task, config, editable, onSaved, onePagerHref }) {
         {task.complaint_id && <IssueVehiclePosition complaintId={task.complaint_id} vehicleName={task.model} />}
       </div>
       <VehicleHistory complaintId={task.complaint_id} vin={task.vin} summary={task.vehicle_history} config={config} />
+      <ShopWork task={task} config={config} editable={editable} />
       {task.notes && <details className="qualtrack-issue-disclosure"><summary>Additional task details</summary><p className="qualtrack-task-notes">{task.notes}</p></details>}
       {editable && (
         <form onSubmit={save}>

@@ -141,6 +141,21 @@ class ComplaintOnePager(Base):
     updated_at: Mapped[datetime]
 
 
+class ComplaintShopWork(Base):
+    __tablename__ = "qualtrack_complaint_shop_work"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(36), unique=True)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("qualtrack_imported_complaints.id"), index=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("qualtrack_shop_tasks.id"))
+    shop: Mapped[str] = mapped_column(String(30))
+    author: Mapped[str] = mapped_column(String(120), default="")
+    changes: Mapped[dict[str, str]] = mapped_column(JSON)
+    previous_values: Mapped[dict[str, str]] = mapped_column(JSON)
+    selected_photo_ids: Mapped[list[int]] = mapped_column(JSON)
+    created_at: Mapped[datetime]
+
+
 class ComplaintOnePagerPhoto(Base):
     __tablename__ = "qualtrack_one_pager_photos"
     __table_args__ = (CheckConstraint("category in ('complaint', 'plant_action')"),)
@@ -152,6 +167,10 @@ class ComplaintOnePagerPhoto(Base):
     width: Mapped[int]
     height: Mapped[int]
     image: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    work_id: Mapped[int | None] = mapped_column(ForeignKey("qualtrack_complaint_shop_work.id"), index=True)
+    caption: Mapped[str] = mapped_column(Text, default="", server_default="")
+    stage: Mapped[str] = mapped_column(String(12), default="other", server_default="other")
+    included: Mapped[bool] = mapped_column(default=True, server_default="1")
 
 
 def import_legacy_tasks(connection):

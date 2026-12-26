@@ -16,6 +16,7 @@ SECTIONS = (
     ("Actions Taken / Planned", (
         ("dealer_observations", "Dealer observations"), ("vehicle_action", "Action taken on vehicle"),
         ("plant_action", "Plant actions"), ("planned_action", "Planned actions"),
+        ("root_cause", "Root cause"), ("ica", "Interim corrective action (ICA)"), ("pca", "Permanent corrective action (PCA)"),
     )),
     ("Plant History", (
         ("vin_generated", "VIN generation date"), ("dropping_date", "Dropping date"),
@@ -29,8 +30,11 @@ SECTIONS = (
 )
 LONG_FIELDS = {
     "voc", "background", "dealer_observations", "vehicle_action", "plant_action", "planned_action", "remarks",
+    "root_cause", "ica", "pca",
 }
 FIELD_LIMITS = {key: 12000 if key in LONG_FIELDS else 350 for _, fields in SECTIONS for key, _ in fields}
+SHOP_WORK_FIELDS = ("background", "dealer_observations", "failure_mode", "root_cause", "vehicle_action", "plant_action",
+                    "ica", "pca", "planned_action", "remarks")
 PHOTO_LABELS = {"complaint": "Complaint Photos", "plant_action": "Plant Action Photos"}
 PHOTOS_PER_CATEGORY = 4
 ACTION_LABEL = re.compile(r"(?im)^\s*(dealer observations?|action taken(?: on (?:veh(?:icle)?|car))?)\s*:\s*")
@@ -55,6 +59,8 @@ def initial_values(complaint):
         escalation_date=complaint.escalation_date, voc=complaint.complaint, reason=complaint.reason,
         dealer_observations=observations, vehicle_action=vehicle_action,
         plant_action=raw.get("plant action") or raw.get("plant actions", ""),
+        failure_mode=raw.get("voc failure mode") or raw.get("failure mode") or raw.get("failure mode description") or raw.get("fm", ""),
+        root_cause=raw.get("root cause", ""), ica=raw.get("ica", ""), pca=raw.get("pca", ""),
     )
     for key, value in values.items():
         if value.upper() in {"#N/A", "#VALUE!", "#REF!", "#ERROR!", "#DIV/0!", "#NUM!", "#NAME?", "#NULL!"}:

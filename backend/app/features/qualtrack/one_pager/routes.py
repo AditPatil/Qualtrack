@@ -1,18 +1,20 @@
 from io import BytesIO
 from pathlib import PurePath
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.features.qualtrack.tasks import Database, LEGACY_SHOPS, SHOPS, now, require_enabled
 from app.features.qualtrack.complaints import spreadsheet_response
-from app.features.qualtrack.models import ComplaintOnePager, ComplaintOnePagerPhoto, ImportedComplaint, QualityTask
-from app.features.qualtrack.one_pager.layout import FIELD_LIMITS, LONG_FIELDS, PHOTO_LABELS, PHOTOS_PER_CATEGORY, SECTIONS, initial_values
+from app.features.qualtrack.models import ComplaintOnePager, ComplaintOnePagerPhoto, ComplaintShopWork, ImportedComplaint, QualityTask
+from app.features.qualtrack.one_pager.layout import FIELD_LIMITS, LONG_FIELDS, PHOTO_LABELS, PHOTOS_PER_CATEGORY, SECTIONS, SHOP_WORK_FIELDS, initial_values
+from app.features.qualtrack.one_pager.work import photo_info, work_history
 
 router = APIRouter(prefix="/api/qualtrack/complaints/{complaint_id}/one-pager",
                    dependencies=[Depends(require_enabled)])
@@ -43,13 +45,9 @@ def find_complaint(db, complaint_id):
 def photos_for(db, complaint_id):
     return db.scalars(
         select(ComplaintOnePagerPhoto)
-        .where(ComplaintOnePagerPhoto.complaint_id == complaint_id)
+        .where(ComplaintOnePagerPhoto.complaint_id == complaint_id, ComplaintOnePagerPhoto.included.is_(True))
         .order_by(ComplaintOnePagerPhoto.id)
     ).all()
-
-
-def photo_info(photo):
-    return {"id": photo.id, "category": photo.category, "filename": photo.filename}
 
 
 def draft_data(db, complaint):
@@ -68,6 +66,7 @@ def draft_data(db, complaint):
         "version": draft.version if draft else 0,
         "photo_categories": PHOTO_LABELS, "photo_limit": PHOTOS_PER_CATEGORY,
         "photos": [photo_info(photo) for photo in photos_for(db, complaint.id)],
+        "work_history": work_history(db, [complaint.id])[complaint.id],
     }
 
 
@@ -117,6 +116,7 @@ def add_photo(complaint_id: int, category: PhotoCategory, file: UploadFile, db: 
     find_complaint(db, complaint_id)
     count = db.scalar(select(func.count()).select_from(ComplaintOnePagerPhoto).where(
         ComplaintOnePagerPhoto.complaint_id == complaint_id, ComplaintOnePagerPhoto.category == category,
+        ComplaintOnePagerPhoto.included.is_(True),
     ))
     if count >= PHOTOS_PER_CATEGORY:
         raise HTTPException(409, f"Each section accepts up to {PHOTOS_PER_CATEGORY} photos.")
@@ -141,9 +141,135 @@ def get_photo(complaint_id: int, photo_id: int, db: Database):
 
 
 @router.delete("/photos/{photo_id}", status_code=204)
-def delete_photo(complaint_id: int, photo_id: int, db: Database):
-    db.delete(find_photo(db, complaint_id, photo_id))
+def delete_photo(complaint_id: int, photo_id: int, db: Database, version: int | None = None):
+    db.execute(text("BEGIN IMMEDIATE"))
+    photo = find_photo(db, complaint_id, photo_id)
+    if photo.work_id is not None:
+        if photo.included:
+            draft = db.get(ComplaintOnePager, complaint_id)
+            if version is not None and (draft.version if draft else 0) != version:
+                raise HTTPException(409, "The one-pager changed. Reload it before removing this photo.")
+            photo.included = False
+            db.execute(update(ComplaintOnePager).where(ComplaintOnePager.complaint_id == complaint_id)
+                       .values(version=ComplaintOnePager.version + 1, updated_at=now()))
+    else:
+        db.delete(photo)
     db.commit()
+
+
+class WorkPhoto(BaseModel):
+    caption: str = Field(default="", max_length=500)
+    stage: Literal["before", "after", "other"] = "other"
+    included: bool = True
+
+
+class WorkUpdate(BaseModel):
+    request_id: UUID
+    version: int = Field(ge=0)
+    task_id: int = Field(gt=0)
+    shop: str = Field(max_length=30)
+    author: str = Field(default="", max_length=120)
+    changes: dict[str, str] = Field(default_factory=dict)
+    selected_existing: list[int] = Field(max_length=PHOTOS_PER_CATEGORY)
+    photos: list[WorkPhoto] = Field(default_factory=list, max_length=8)
+
+    @field_validator("changes")
+    @classmethod
+    def validate_changes(cls, values):
+        for key, value in values.items():
+            if key not in SHOP_WORK_FIELDS or len(value) > FIELD_LIMITS[key]:
+                raise ValueError(f"Invalid shop work field {key}.")
+        return values
+
+
+def work_data(db, complaint):
+    draft = draft_data(db, complaint)
+    fields = {field["key"]: field for section in draft["sections"] for field in section["fields"]}
+    return {**draft, "work_fields": [fields[key] for key in SHOP_WORK_FIELDS]}
+
+
+@router.get("/shop-work")
+def get_shop_work(complaint_id: int, db: Database):
+    return work_data(db, find_complaint(db, complaint_id))
+
+
+@router.post("/shop-work", status_code=201)
+def save_shop_work(complaint_id: int, db: Database, payload: Annotated[str, Form()],
+                   files: Annotated[list[UploadFile] | None, File()] = None):
+    try:
+        submission = WorkUpdate.model_validate_json(payload)
+    except ValidationError as exc:
+        raise HTTPException(422, "Invalid shop work details. Check the fields and photo selections.") from exc
+    files = files or []
+    if len(files) != len(submission.photos):
+        raise HTTPException(422, "Each uploaded photo requires its own description and selection.")
+    # Decode every upload before taking the write lock; no partial work or photos survive a failure.
+    images = [photo_content(file) for file in files]
+    db.execute(text("BEGIN IMMEDIATE"))
+    complaint = find_complaint(db, complaint_id)
+    prior = db.scalar(select(ComplaintShopWork).where(ComplaintShopWork.request_id == str(submission.request_id)))
+    if prior:
+        if prior.complaint_id != complaint_id:
+            raise HTTPException(409, "This work update identifier is already in use.")
+        db.rollback()
+        return work_data(db, complaint)
+    task = db.get(QualityTask, complaint.task_id) if complaint.task_id else None
+    if not task or task.id != submission.task_id or task.shop != submission.shop:
+        raise HTTPException(409, "The complaint is no longer assigned to this shop. Refresh the issue.")
+    draft = db.get(ComplaintOnePager, complaint_id)
+    if (draft.version if draft else 0) != submission.version:
+        raise HTTPException(409, "The one-pager changed. Reload the work editor before saving again.")
+
+    existing = db.scalars(select(ComplaintOnePagerPhoto).where(
+        ComplaintOnePagerPhoto.complaint_id == complaint_id, ComplaintOnePagerPhoto.category == "plant_action"
+    )).all()
+    work_photos = [photo for photo in existing if photo.work_id is not None]
+    selected = set(submission.selected_existing)
+    if not selected.issubset({photo.id for photo in work_photos}):
+        raise HTTPException(422, "Select only photographs from this complaint's shop work history.")
+    ordinary_count = sum(photo.work_id is None and photo.included for photo in existing)
+    if ordinary_count + len(selected) + sum(photo.included for photo in submission.photos) > PHOTOS_PER_CATEGORY:
+        raise HTTPException(409, f"The one-pager supports up to {PHOTOS_PER_CATEGORY} selected plant action photos. Deselect photos before adding more.")
+
+    defaults = initial_values(complaint)
+    overrides = dict(draft.overrides) if draft else {}
+    current = {**defaults, **overrides}
+    changes = {key: value for key, value in submission.changes.items() if value != current[key]}
+    changed_selection = selected != {photo.id for photo in work_photos if photo.included}
+    if not changes and not files and not changed_selection:
+        raise HTTPException(422, "Enter work details, add photos, or change the one-pager photo selection.")
+    for key, value in changes.items():
+        if value == defaults[key]:
+            overrides.pop(key, None)
+        else:
+            overrides[key] = value
+    timestamp = now()
+    if draft:
+        draft.overrides = overrides
+        draft.version += 1
+        draft.updated_at = timestamp
+    else:
+        db.add(ComplaintOnePager(complaint_id=complaint_id, overrides=overrides, version=1, updated_at=timestamp))
+
+    record = ComplaintShopWork(request_id=str(submission.request_id), complaint_id=complaint_id, task_id=task.id,
+                               shop=task.shop, author=submission.author.strip(), changes=changes,
+                               previous_values={key: current[key] for key in changes}, selected_photo_ids=[], created_at=timestamp)
+    db.add(record)
+    db.flush()
+    for photo in work_photos:
+        photo.included = photo.id in selected
+    for file, metadata, (width, height, data) in zip(files, submission.photos, images):
+        name = PurePath((file.filename or "Photo").replace("\\", "/")).name[:255] or "Photo"
+        photo = ComplaintOnePagerPhoto(complaint_id=complaint_id, category="plant_action", filename=name,
+                                       width=width, height=height, image=data, work_id=record.id, caption=metadata.caption.strip(),
+                                       stage=metadata.stage, included=metadata.included)
+        db.add(photo)
+        db.flush()
+        if photo.included:
+            selected.add(photo.id)
+    record.selected_photo_ids = sorted(selected)
+    db.commit()
+    return work_data(db, complaint)
 
 
 @router.get("/export.{extension}")

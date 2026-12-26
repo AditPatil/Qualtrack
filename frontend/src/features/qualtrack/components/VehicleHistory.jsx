@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IssueDialog } from "./QualtrackIssueCard.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
 import { onePagerPath } from "../navigation.js";
+import ShopWorkHistory from "./ShopWorkHistory.jsx";
 import "./VehicleHistory.css";
 
 const recurrenceLabels = { first: "First recorded mode", recurring: "Recurring mode", same_day: "Same-day mode", unknown: "Mode recurrence unknown" };
@@ -43,6 +44,9 @@ function Timeline({ complaintId, config }) {
             </details>}
             {!!item.events.length && <details className="vehicle-timeline-details"><summary>QualTrack task history ({item.events.length})</summary>
               <ul>{item.events.map((event) => <li key={event.id}>{new Date(event.date).toLocaleString()} · {event.from_shop && event.from_shop !== event.to_shop ? `${shops[event.from_shop] || event.from_shop} → ` : ""}{shops[event.to_shop] || event.to_shop} · {event.previous_status && event.previous_status !== event.status ? `${config.statuses[event.previous_status]} → ` : ""}{config.statuses[event.status] || event.status}</li>)}</ul>
+            </details>}
+            {!!item.shop_work?.length && <details className="vehicle-timeline-details"><summary>Shop work updates ({item.shop_work.length})</summary>
+              <ShopWorkHistory complaintId={item.id} records={item.shop_work} config={config} />
             </details>}
             <a className="qualtrack-one-pager-link" href={onePagerPath(item.id)}>Open one-pager</a>
           </li>

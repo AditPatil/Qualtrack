@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
+import ShopWorkHistory from "../components/ShopWorkHistory.jsx";
 
 function PhotoPanel({ category, title, draft, path, busy, onUpload, onRemove }) {
   const photos = draft.photos.filter((photo) => photo.category === category);
@@ -23,9 +24,9 @@ function PhotoPanel({ category, title, draft, path, busy, onUpload, onRemove }) 
             <a href={"/api/qualtrack" + path + "/photos/" + photo.id} target="_blank" rel="noreferrer">
               <img src={"/api/qualtrack" + path + "/photos/" + photo.id} alt={photo.filename} />
             </a>
-            <figcaption>{photo.filename}</figcaption>
+            <figcaption>{[photo.stage === "before" ? "Before" : photo.stage === "after" ? "After" : null, photo.caption || photo.filename].filter(Boolean).join(" · ")}</figcaption>
             <button type="button" disabled={busy} aria-label={"Remove " + photo.filename}
-              onClick={() => onRemove(photo.id)}>Remove</button>
+              onClick={() => onRemove(photo.id)}>{photo.work_id != null ? "Remove from one-pager" : "Remove"}</button>
           </figure>
         ))}
       </div>
@@ -108,8 +109,10 @@ export default function QualtrackOnePager({ id, shop }) {
 
   function remove(photoId) {
     run("Removing photo…", async () => {
-      await qualtrackRequest(path + "/photos/" + photoId, { method: "DELETE" });
-      setDraft((current) => ({ ...current, photos: current.photos.filter((photo) => photo.id !== photoId) }));
+      const linked = draft.photos.find((photo) => photo.id === photoId)?.work_id != null;
+      await qualtrackRequest(path + "/photos/" + photoId + "?version=" + draft.version, { method: "DELETE" });
+      setDraft((current) => ({ ...current, version: current.version + (linked ? 1 : 0), photos: current.photos.filter((photo) => photo.id !== photoId),
+        work_history: current.work_history?.map((record) => ({ ...record, photos: record.photos.map((photo) => photo.id === photoId ? { ...photo, included: false } : photo) })) }));
       setNotice("Photo removed.");
     });
   }
@@ -162,6 +165,10 @@ export default function QualtrackOnePager({ id, shop }) {
                 onUpload={upload} onRemove={remove} busy={!!busy} />
             ))}
           </div>
+          {!!draft.work_history?.length && <section className="qualtrack-task one-pager-section">
+            <h2>Shop work history</h2>
+            <ShopWorkHistory complaintId={id} records={draft.work_history} />
+          </section>}
         </>
       )}
     </div>

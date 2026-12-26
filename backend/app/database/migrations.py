@@ -48,6 +48,15 @@ def migrate_qualtrack(connection, tables):
     for name in ("from_agencies", "to_agencies"):
         if name not in event_columns:
             connection.exec_driver_sql(f"ALTER TABLE qualtrack_shop_events ADD COLUMN {name} JSON")
+    photo_columns = {column["name"] for column in inspect(connection).get_columns("qualtrack_one_pager_photos")}
+    for name, declaration in {
+        "work_id": "INTEGER REFERENCES qualtrack_complaint_shop_work(id)",
+        "caption": "TEXT NOT NULL DEFAULT ''", "stage": "VARCHAR(12) NOT NULL DEFAULT 'other'",
+        "included": "BOOLEAN NOT NULL DEFAULT 1",
+    }.items():
+        if name not in photo_columns:
+            connection.exec_driver_sql(f"ALTER TABLE qualtrack_one_pager_photos ADD COLUMN {name} {declaration}")
+    connection.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_qualtrack_one_pager_photos_work_id ON qualtrack_one_pager_photos (work_id)")
     if enabled():
         with Session(bind=connection) as db:
             sync_imported_task_priorities(db)

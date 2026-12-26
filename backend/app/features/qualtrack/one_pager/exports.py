@@ -54,6 +54,11 @@ def cells_for_photos(photos, width, height):
         yield photo, left, top, w, h
 
 
+def photo_caption(photo):
+    stage = photo.stage.title() if photo.stage in {"before", "after"} else ""
+    return " · ".join(filter(None, (stage, photo.caption)))
+
+
 def write_cell_range(sheet, first, last, row, value, fill, header=False):
     if first < last:
         sheet.merge_cells(start_row=row, start_column=first, end_row=row, end_column=last)
@@ -66,6 +71,16 @@ def write_cell_range(sheet, first, last, row, value, fill, header=False):
     cell.alignment = Alignment(horizontal="center" if header else "left",
                                vertical="center" if header else "top", wrap_text=True, indent=0 if header else 1)
     return cell
+
+
+def photo_panel(sheet, first_col, last_col, first_row, last_row):
+    if first_col != last_col or first_row != last_row:
+        sheet.merge_cells(start_row=first_row, start_column=first_col, end_row=last_row, end_column=last_col)
+    panel = sheet.cell(first_row, first_col)
+    panel.fill = PatternFill("solid", fgColor=BLUE)
+    edge = Side(style="thin", color=BORDER)
+    panel.border = Border(left=edge, right=edge, top=edge, bottom=edge)
+    return panel
 
 
 def excel_report(complaint_id, values, photos):
@@ -102,17 +117,38 @@ def excel_report(complaint_id, values, photos):
         first = 1 + index * 17
         last = first + 16
         write_cell_range(sheet, first, last, 3, label, HEADER, True)
-        sheet.merge_cells(start_row=4, start_column=first, end_row=16, end_column=last)
-        panel = sheet.cell(4, first)
-        panel.fill = PatternFill("solid", fgColor=BLUE)
-        edge = Side(style="thin", color=BORDER)
-        panel.border = Border(left=edge, right=edge, top=edge, bottom=edge)
         items = [photo for photo in photos if photo.category == category]
-        for photo, left, top, w, h in cells_for_photos(items, 17 * 42, 13 * 18):
-            image = ExcelImage(BytesIO(photo.image))
-            marker = AnchorMarker(col=first - 1, row=3, colOff=pixels_to_EMU(left), rowOff=pixels_to_EMU(top))
-            image.anchor = OneCellAnchor(_from=marker, ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
-            sheet.add_image(image)
+        if any(photo_caption(photo) for photo in items):
+            columns = min(2, len(items))
+            rows = 2 if len(items) > 2 else 1
+            for position, photo in enumerate(items):
+                col, row = position % columns, position // columns
+                slot_first, slot_last = first + 17 * col // columns, first + 17 * (col + 1) // columns - 1
+                row_first, row_last = 4 + 13 * row // rows, 4 + 13 * (row + 1) // rows - 1
+                caption = photo_caption(photo)
+                caption_rows = 2 if caption else 0
+                photo_panel(sheet, slot_first, slot_last, row_first, row_last - caption_rows)
+                if caption:
+                    cell = photo_panel(sheet, slot_first, slot_last, row_last - 1, row_last)
+                    limit = (slot_last - slot_first + 1) * 10
+                    cell.value = clean(caption[:limit] + ("…" if len(caption) > limit else ""))
+                    cell.data_type = "s"
+                    cell.font = Font(name="Calibri", size=9, color=TEXT)
+                    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                width = (slot_last - slot_first + 1) * 42
+                height = (row_last - row_first + 1 - caption_rows) * 18
+                for item, x, y, w, h in cells_for_photos([photo], width, height):
+                    image = ExcelImage(BytesIO(item.image))
+                    marker = AnchorMarker(col=slot_first - 1, row=row_first - 1, colOff=pixels_to_EMU(x), rowOff=pixels_to_EMU(y))
+                    image.anchor = OneCellAnchor(_from=marker, ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
+                    sheet.add_image(image)
+        else:
+            photo_panel(sheet, first, last, 4, 16)
+            for photo, left, top, w, h in cells_for_photos(items, 17 * 42, 13 * 18):
+                image = ExcelImage(BytesIO(photo.image))
+                marker = AnchorMarker(col=first - 1, row=3, colOff=pixels_to_EMU(left), rowOff=pixels_to_EMU(top))
+                image.anchor = OneCellAnchor(_from=marker, ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
+                sheet.add_image(image)
 
     fields_sheet = workbook.create_sheet("Draft fields")
     fields_sheet.freeze_panes = "C2"
@@ -131,6 +167,16 @@ def excel_report(complaint_id, values, photos):
             value.alignment = Alignment(wrap_text=True, vertical="top")
             lines = sum(max(1, len(wrap(line, 95))) for line in values[key].split("\n"))
             fields_sheet.row_dimensions[fields_sheet.max_row].height = min(407, max(18, lines * 15))
+    if any(photo_caption(photo) for photo in photos):
+        captions = workbook.create_sheet("Photo details")
+        captions.append(["Section", "Filename", "Stage", "Caption"])
+        for photo in photos:
+            captions.append([PHOTO_LABELS[photo.category], clean(photo.filename), photo.stage.title(), clean(photo.caption)])
+            for cell in captions[captions.max_row]:
+                cell.data_type = "s"
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+        for column, width in zip("ABCD", (24, 36, 14, 95)):
+            captions.column_dimensions[column].width = width
     stream = BytesIO()
     workbook.save(stream)
     return stream.getvalue()
@@ -182,12 +228,35 @@ def powerpoint_report(complaint_id, values, photos):
         slide_box(slide, left, 6.08, 7.75, 0.32, HEADER, label, True)
         slide_box(slide, left, 6.40, 7.75, 2.32, BLUE)
         items = [photo for photo in photos if photo.category == category]
-        for photo, x, y, w, h in cells_for_photos(items, 7.75, 2.32):
-            slide.shapes.add_picture(BytesIO(photo.image), Inches(left + x), Inches(6.40 + y), Inches(w), Inches(h))
+        captioned = any(photo_caption(photo) for photo in items)
+        if captioned:
+            columns = min(2, len(items))
+            rows = 2 if len(items) > 2 else 1
+            slot_width, slot_height = 7.75 / columns, 2.32 / rows
+            for position, photo in enumerate(items):
+                caption = photo_caption(photo)
+                caption_height = .24 if caption else 0
+                scale = min(slot_width / photo.width, (slot_height - caption_height) / photo.height) * .93
+                w, h = photo.width * scale, photo.height * scale
+                x, y = left + (position % columns) * slot_width, 6.40 + (position // columns) * slot_height
+                slide.shapes.add_picture(BytesIO(photo.image), Inches(x + (slot_width - w) / 2),
+                                         Inches(y + (slot_height - caption_height - h) / 2), Inches(w), Inches(h))
+                if caption:
+                    box = slide.shapes.add_textbox(Inches(x + .08), Inches(y + slot_height - caption_height), Inches(slot_width - .16), Inches(caption_height))
+                    frame = box.text_frame
+                    frame.margin_top = frame.margin_bottom = 0
+                    frame.paragraphs[0].text = clean(caption[:95] + ("…" if len(caption) > 95 else ""))
+                    frame.paragraphs[0].font.size = Pt(8)
+                    frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+        else:
+            for photo, x, y, w, h in cells_for_photos(items, 7.75, 2.32):
+                slide.shapes.add_picture(BytesIO(photo.image), Inches(left + x), Inches(6.40 + y), Inches(w), Inches(h))
     notes = slide.notes_slide.notes_text_frame
     if notes is not None:
-        notes.text = clean("\n\n".join(title + "\n" + "\n".join(f"{label}: {values[key]}" for key, label in fields)
-                                      for title, fields in SECTIONS))
+        text = "\n\n".join(title + "\n" + "\n".join(f"{label}: {values[key]}" for key, label in fields) for title, fields in SECTIONS)
+        if any(photo_caption(photo) for photo in photos):
+            text += "\n\nPhoto captions\n" + "\n".join(f"{photo.filename}: {photo_caption(photo)}" for photo in photos if photo_caption(photo))
+        notes.text = clean(text)
     stream = BytesIO()
     presentation.save(stream)
     return stream.getvalue()
