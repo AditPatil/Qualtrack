@@ -111,6 +111,60 @@ class AdvancedInsightsTests(unittest.TestCase):
         self.assertEqual(report["coverage"]["failure_modes"], 1)
         self.assertEqual(report["coverage"]["warranty_complaints"], 1)
 
+    def test_waterfall_historical_totals_new_known_and_raybg_matrix(self):
+        content = workbook_bytes({"Nexon": [
+            raw_row(date(2024, 4, 1), "Nexon XZA", 11, "Battery discharge", "New", "A", "R", "MCE", None),
+            raw_row(date(2025, 4, 1), "Nexon XZA", 12, "Terminal corrosion", "Known", "S", "B", "MCE", None),
+            raw_row(date(2026, 4, 1), "Nexon XZA", 13, "Battery discharge", "New", "A", "A", "MCE", None),
+            raw_row(date(2026, 4, 2), "Nexon XZA", 14, "Connector failure", "New", "D", "Y", "MCE", None, "Software"),
+            raw_row(date(2026, 4, 3), "Nexon XZA", 15, "Connector failure", "Known", "D", "B", "MCE", None, "Software"),
+            raw_row(date(2026, 4, 4), "Nexon XZA", 16, "Intermittent warning", None, None, None, "MCE", None, None),
+            raw_row(date(2026, 5, 1), "Nexon XZA", 17, "Connector failure", "New", "D", "B", "MCE", None, "Software"),
+            raw_row(date(2026, 5, 2), "Nexon XZA", 18, "Intermittent warning", None, None, None, "MCE", None, None),
+            raw_row(date(2026, 5, 3), "Nexon XZA", 19, "Sensor warning", "Known", "D", "R", "MCE", None, None),
+            raw_row(date(2026, 5, 4), "Nexon XZA", 20, "Connector failure", "Known", "D", "B", "MCE", None, "Software"),
+        ]})
+        rows = read_complaints(content, "trackers.xlsx")
+        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        self.db.commit()
+        filters = InsightFilters(vehicle="nexon", date_from=date(2026, 4, 1), date_to=date(2026, 9, 30))
+        report, selections = advanced_analysis(self.db, filters)
+        waterfall = report["failure_waterfall"]
+        self.assertEqual(waterfall["total"], 5)
+        self.assertEqual([(row["key"], row["count"], row["offset"], row["cumulative"]) for row in waterfall["periods"][:4]],
+                         [("fy2025", 1, 0, 1), ("fy2026", 1, 0, 2), ("2026-04", 2, 2, 4), ("2026-05", 1, 4, 5)])
+        self.assertIsNone(waterfall["periods"][4]["count"])
+        self.assertEqual(waterfall["periods"][-1]["key"], "2027-03")
+        detail = self.db.execute(filtered_complaints(self.db, ComplaintFilters(**filters.model_dump(),
+                                 p2_metric="failure_waterfall", p2_bucket="introduced", p2_period="fy2025"))).all()
+        self.assertEqual(len(detail), 1)
+        self.assertEqual(detail[0][0].escalated_on, date(2024, 4, 1))
+        self.assertEqual(report["new_known_trend"], [
+            {"month": "2026-04", "new": 1, "known": 1, "unknown": 1},
+            {"month": "2026-05", "new": 0, "known": 3, "unknown": 0},
+        ])
+        self.assertEqual(len(selections["new_known", "known", "2026-05"]), 4)
+        self.assertEqual(len(selections["new_known", "new", "2026-04"]), 2)
+        self.assertEqual(report["coverage"]["failure_modes"], 4)
+        self.assertEqual(report["coverage"]["raybg_modes"], 3)
+        self.assertEqual(len(selections["raybg", "total", "all"]), 6)
+        self.assertEqual(len(selections["raybg", "unknown", "all"]), 2)
+        self.assertEqual(len(selections["raybg", "total", "unknown"]), 1)
+        self.assertEqual(len(selections["raybg", "any_status", "unknown"]), 3)
+
+    def test_new_known_respects_partial_month_cutoff(self):
+        content = workbook_bytes({"Nexon": [
+            raw_row(date(2026, 4, 1), "Nexon XZA", 21, "Connector failure", None, "D", "R", "MCE", None),
+            raw_row(date(2026, 4, 10), "Nexon XZA", 22, "Connector failure", "New", "D", "B", "MCE", None),
+        ]})
+        rows = read_complaints(content, "trackers.xlsx")
+        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        self.db.commit()
+        report, _ = advanced_analysis(self.db, InsightFilters(date_to=date(2026, 4, 5)))
+        self.assertEqual(report["new_known_trend"], [{"month": "2026-04", "new": 0, "known": 0, "unknown": 1}])
+        report, _ = advanced_analysis(self.db, InsightFilters())
+        self.assertEqual(report["new_known_trend"], [{"month": "2026-04", "new": 1, "known": 0, "unknown": 0}])
+
     def test_vehicle_history_orders_occurrences_and_excludes_pending_review(self):
         content = workbook_bytes({"Nexon": [
             raw_row(date(2026, 6, 1), "Nexon XZ", 1, "Battery discharge", "Known", "S", "B", "MCE2", "Within warranty"),

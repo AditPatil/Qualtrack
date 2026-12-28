@@ -1,17 +1,16 @@
 import { memo, useState } from "react";
-import { categoryLabel, Chart, monthLabel } from "./EscalationCharts.jsx";
+import { categoryLabel, Chart, fyLabel, monthLabel } from "./EscalationCharts.jsx";
 import InsightDisclosure from "./InsightDisclosure.jsx";
 
 const number = new Intl.NumberFormat();
 const UNKNOWN = "Unknown / not recorded";
 const asdLabels = { assembly: "Assembly", supplier: "Supplier", design: "Design", "a/s": "A/S", "a/d": "A/D", "s/d": "S/D", "a/s/d": "A/S/D", unknown: UNKNOWN };
-const softwareLabels = { software: "Software", "non-software": "Non-software", unknown: "Unclassified" };
 const raybg = [
-  ["r", "R · Root cause analysis", "#c74646"],
-  ["a", "A · Action identified", "#d88932"],
-  ["y", "Y · ICA implemented", "#e6bd37"],
-  ["b", "B · PCA implemented", "#3278b8"],
-  ["g", "G · Action effective", "#339669"],
+  ["r", "R · Root cause analysis", "#ff0000"],
+  ["a", "A · Action identified", "#ffc000"],
+  ["y", "Y · ICA implemented", "#ffff00"],
+  ["b", "B · PCA implemented", "#0070c0"],
+  ["g", "G · Action effective", "#00b050"],
   ["unknown", UNKNOWN, "#a3aebc"],
 ];
 const statusLabel = Object.fromEntries(raybg.map(([code, label]) => [code, label]));
@@ -25,6 +24,92 @@ function trendSeries(metric, rows, key, name, color, type = "bar", stack) {
     itemStyle: { color },
     drilldown: (index) => rows[index][key] == null ? null : selection(metric, key, rows[index].month, `${name} · ${monthLabel(rows[index].month)}`),
   };
+}
+
+function RaybgTable({ rows, vehicle, onSelect }) {
+  const statuses = raybg.filter(([key]) => key !== "unknown");
+  const bySoftware = Object.fromEntries(rows.map((row) => [row.software, row]));
+  const all = Object.fromEntries(statuses.map(([key]) => [key, rows.reduce((sum, row) => sum + row[key], 0)]));
+  const knownTotal = (row) => statuses.reduce((sum, [key]) => sum + (row?.[key] || 0), 0);
+  const unknownSoftware = bySoftware.unknown;
+  const unknownStatus = rows.reduce((sum, row) => sum + row.unknown, 0);
+  const unclassifiedWithStatus = knownTotal(unknownSoftware);
+  const unclassifiedSoftware = unclassifiedWithStatus + (unknownSoftware?.unknown || 0);
+  const tableRows = [
+    { key: "all", label: "Failure Mode", values: all },
+    { key: "software", label: "Software", values: bySoftware.software },
+    { key: "non-software", label: "Non-Software", values: bySoftware["non-software"] },
+  ];
+
+  function countLink(count, bucket, software, label) {
+    if (!count) return <span>0</span>;
+    return <button type="button" aria-label={`${label}, ${number.format(count)} failure modes`} onClick={() => {
+      const selected = selection("raybg", bucket, software, label);
+      onSelect(selected.label, selected.filter);
+    }}>{number.format(count)}</button>;
+  }
+
+  return (
+    <div className="raybg-summary">
+      <div className="raybg-table-scroll">
+        <table className="raybg-table" aria-label="RAYBG failure mode summary">
+          <colgroup><col className="raybg-name-column" />{statuses.map(([key]) => <col key={key} className="raybg-status-column" />)}<col /></colgroup>
+          <thead>
+            <tr><th colSpan={7} className="raybg-table-title">RAYBG</th></tr>
+            <tr>
+              <th scope="col" className="raybg-table-category">{vehicle ? categoryLabel(vehicle) : "PV"}</th>
+              {statuses.map(([key, label, color]) => <th scope="col" key={key} title={label}
+                className={`raybg-header-${key}`} style={{ backgroundColor: color }}>{key.toUpperCase()}</th>)}
+              <th scope="col" className="raybg-table-category">Total</th>
+            </tr>
+          </thead>
+          <tbody>{tableRows.map(({ key, label, values }) => (
+            <tr key={key} className={key === "all" ? "raybg-total-row" : undefined}>
+              <th scope="row">{label}</th>
+              {statuses.map(([status, name]) => <td key={status}>{countLink(values?.[status] || 0, status, key, `${label} · ${name}`)}</td>)}
+              <td>{countLink(knownTotal(values), "total", key, `${label} · Recorded RAYBG status`)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {(unknownStatus > 0 || unclassifiedSoftware > 0) && <details className="raybg-reconciliation">
+        <summary>{number.format(unknownStatus)} missing RAYBG · {number.format(unclassifiedSoftware)} unclassified software type</summary>
+        <p>{number.format(knownTotal(all) + unknownStatus)} unique recorded failure modes overall. The table totals count modes with a recorded R, A, Y, B or G status.</p>
+        <ul>
+          <li>{countLink(unknownStatus, "unknown", "all", "Failure modes · Missing RAYBG")} modes have no recorded RAYBG status and are excluded from the table.</li>
+          <li>{countLink(unclassifiedWithStatus, "total", "unknown", "Unclassified software type · Recorded RAYBG")} modes have a recorded RAYBG status with an unknown software type. They are included in the Failure Mode total.</li>
+          <li>{countLink(unclassifiedSoftware, "any_status", "unknown", "Failure modes · Unclassified software type")} modes have an unknown software type in total.</li>
+        </ul>
+      </details>}
+      <p className="escalation-chart-note">Each unique mode uses its latest recorded classification in the selected complaints. Select a count to view its linked complaints.</p>
+    </div>
+  );
+}
+
+function FailureWaterfall({ report, onSelect }) {
+  const { total, periods, undated_modes } = report;
+  const labels = periods.map((period) => period.year ? fyLabel(period.year) : monthLabel(period.month).replace(" ", "-"));
+  const additional = {
+    name: "Additional failure modes", type: "bar", stack: "failure-modes", barMaxWidth: 22,
+    itemStyle: { color: "#0070c0" }, data: periods.map((period) => period.count),
+    label: { show: true, position: "top", fontSize: 10, formatter: ({ value }) => value > 0 ? String(value) : "" },
+    drilldown: (index) => periods[index].count > 0 ? selection("failure_waterfall", "introduced", periods[index].key, `First recorded failure modes · ${labels[index]}`) : null,
+  };
+  return (
+    <>
+      <p className="failure-waterfall-total">Failure Modes: <strong>{number.format(total)}</strong></p>
+      <Chart title="Cumulative failure mode waterfall" showTitle={false} wide waterfall categories={labels} onSelect={onSelect} zoom={periods.length > 18}
+        subtitle="Earlier financial years show their additional unique modes. Monthly bars accumulate through the selected reporting end date. Each mode is counted at its first dated occurrence in the matching history, including prior financial years."
+        emptyMessage="No dated failure modes recorded for this view."
+        series={[
+          { name: "Cumulative baseline", type: "bar", stack: "failure-modes", barMaxWidth: 22, silent: true,
+            itemStyle: { color: "transparent" }, emphasis: { disabled: true }, data: periods.map((period) => period.offset) },
+          additional,
+        ]}
+        tableSeries={[additional, { name: "Cumulative unique modes", data: periods.map((period) => period.count == null ? null : period.cumulative) }]} />
+      {!!undated_modes && <p className="escalation-chart-note">{number.format(undated_modes)} modes without a dated occurrence are excluded from the cumulative count.</p>}
+    </>
+  );
 }
 
 function FailureModeList({ rows, onSelect }) {
@@ -59,11 +144,10 @@ function FailureModeList({ rows, onSelect }) {
   );
 }
 
-export default memo(function AdvancedCharts({ report, onSelect }) {
-  const { coverage, failure_trend, asd, raybg: raybgRows, mce, warranty, failure_modes } = report;
+export default memo(function AdvancedCharts({ report, vehicle, onSelect }) {
+  const { coverage, failure_waterfall, new_known_trend, asd, raybg: raybgRows, mce, warranty, failure_modes } = report;
   const asdRows = asd.filter((row) => row.count > 0);
-  const softwareRows = raybgRows.filter((row) => raybg.some(([key]) => row[key] > 0));
-  const months = failure_trend.map(({ month }) => monthLabel(month));
+  const months = new_known_trend.map(({ month }) => monthLabel(month));
   const missingModes = coverage.complaints - coverage.classified_complaints;
   const hasMce = mce.some((row) => row["pre-mce"] || row.mce);
   const hasWarranty = warranty.some((row) => row.out || row.within);
@@ -75,14 +159,20 @@ export default memo(function AdvancedCharts({ report, onSelect }) {
           <div><strong>{number.format(coverage.classified_complaints)} / {number.format(coverage.complaints)}</strong><span>Complaints with failure mode</span></div>
         </div>
         {!!missingModes && <p className="escalation-chart-note escalation-coverage-note">{number.format(missingModes)} complaints have no recorded failure-mode label. Import the detailed escalation trackers with the VOC/Failure Mode, ASD, RAYBG, MCE and warranty columns to extend coverage.</p>}
-        <InsightDisclosure sectionId="failure-mode-trend" title="New and cumulative failure modes" nested>
-          <Chart title="New and cumulative failure modes" showTitle={false} wide categories={months} onSelect={onSelect} zoom={months.length > 18}
-            subtitle="New modes require a recorded New/Unique flag at their first dated occurrence in the available tracker history. Other first occurrences include known or unconfirmed modes. The line counts distinct modes within the selected period. Select a bar to view its linked complaints."
+        <InsightDisclosure sectionId="raybg" title="RAYBG action implementation" nested defaultOpen>
+          <RaybgTable rows={raybgRows} vehicle={vehicle} onSelect={onSelect} />
+        </InsightDisclosure>
+        <InsightDisclosure sectionId="failure-mode-trend" title="New and cumulative failure modes" description="Financial year totals and monthly waterfall" nested>
+          <FailureWaterfall report={failure_waterfall} onSelect={onSelect} />
+        </InsightDisclosure>
+        <InsightDisclosure sectionId="new-known-trend" title="New vs. known failure modes" nested>
+          <Chart title="New vs. known failure modes" showTitle={false} wide categories={months} onSelect={onSelect} zoom={months.length > 18}
+            subtitle="Each distinct failure mode is counted once per reporting month. Modes seen in earlier months are known. First observations use the earliest recorded New/Unique or Known classification; missing classifications are unclassified."
             emptyMessage="No dated failure modes recorded for this view."
             series={coverage.dated_modes ? [
-              trendSeries("failure_modes", failure_trend, "new", "New failure modes", "#3278b8", "bar", "modes"),
-              trendSeries("failure_modes", failure_trend, "other", "Other first occurrences", "#a6c5dc", "bar", "modes"),
-              trendSeries("failure_modes", failure_trend, "cumulative", "Cumulative unique modes", "#1a9a88", "line"),
+              trendSeries("new_known", new_known_trend, "new", "New", "#3278b8", "bar", "modes"),
+              trendSeries("new_known", new_known_trend, "known", "Known", "#d28332", "bar", "modes"),
+              trendSeries("new_known", new_known_trend, "unknown", "Unclassified", "#a3aebc", "bar", "modes"),
             ] : []} />
         </InsightDisclosure>
         <InsightDisclosure sectionId="asd" title="ASD bifurcation" nested>
@@ -91,15 +181,6 @@ export default memo(function AdvancedCharts({ report, onSelect }) {
             series={coverage.asd_modes ? [{ name: "Unique failure modes", type: "pie", data: asdRows.map(({ count }) => count),
               drilldown: (index) => selection("asd", asdRows[index].key, "", `ASD · ${asdLabels[asdRows[index].key]} failure modes`),
             }] : []} />
-        </InsightDisclosure>
-        <InsightDisclosure sectionId="raybg" title="RAYBG action implementation" nested>
-          <Chart title="RAYBG action implementation" showTitle={false} categories={softwareRows.map(({ software }) => softwareLabels[software])} onSelect={onSelect} tableHeading="Software type"
-            subtitle={`${number.format(coverage.raybg_modes)} of ${number.format(coverage.failure_modes)} modes have a recorded RAYBG status. Each mode uses its latest recorded status in the selected complaints.`}
-            emptyMessage="No RAYBG statuses recorded for failure modes in this view."
-            series={coverage.raybg_modes ? raybg.map(([key, name, color]) => ({ name, type: "bar", stack: "status", barMaxWidth: 72, itemStyle: { color },
-              data: softwareRows.map((row) => row[key]),
-              drilldown: (index) => selection("raybg", key, softwareRows[index].software, `${name} · ${softwareLabels[softwareRows[index].software]} failure modes`),
-            })) : []} />
         </InsightDisclosure>
         <InsightDisclosure sectionId="failure-mode-register" title="Recorded failure modes" description={`${number.format(failure_modes.length)} unique recorded modes`} nested>
           <FailureModeList rows={failure_modes} onSelect={onSelect} />

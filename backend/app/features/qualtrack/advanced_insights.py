@@ -5,7 +5,7 @@ import re
 
 from sqlalchemy import select
 
-from app.features.qualtrack.insights import AGGREGATE_GROUP, VEHICLE, InsightFilters, insight_conditions, month_range
+from app.features.qualtrack.insights import AGGREGATE_GROUP, VEHICLE, InsightFilters, fiscal_year, insight_conditions, month_range
 from app.features.qualtrack.intake.parser import (
     ASD_HEADERS, FAILURE_MODE_HEADERS, MCE_HEADERS, NEW_KNOWN_HEADERS, RAYBG_HEADERS,
     SOFTWARE_HEADERS, WARRANTY_FLAG_HEADERS, WARRANTY_STATUS_HEADERS, normalized,
@@ -120,6 +120,50 @@ def latest_classification(items, field):
     return getattr(max(candidates, key=occurrence_order), field) if candidates else UNKNOWN
 
 
+def failure_mode_waterfall(db, filters, items, months, recorded_months, selections):
+    if not months:
+        return {"total": 0, "undated_modes": 0, "periods": []}
+    cutoff = months[-1]
+    year = fiscal_year(cutoff)
+    # The historical baseline follows model/aggregate/shop filters and the reporting
+    # cutoff, even when the selected reporting period starts in a later financial year.
+    history_scope = filters.model_copy(update={"date_from": None, "month": None})
+    history = occurrence_rows(db, history_scope) if filters.date_from or filters.month else items
+    linked = defaultdict(list)
+    for item in history:
+        if item.mode and (not item.month or item.month <= cutoff):
+            linked[item.mode].append(item)
+
+    counts = Counter()
+    undated = 0
+    for occurrences in linked.values():
+        first = min((item for item in occurrences if item.month), key=occurrence_order, default=None)
+        if first is None:
+            undated += 1
+            continue
+        first_year = fiscal_year(first.month)
+        period = f"fy{first_year}" if first_year < year else first.month
+        counts[period] += 1
+        selections["failure_waterfall", "introduced", period].update(
+            item.id for item in occurrences if item.month and
+            (fiscal_year(item.month) == first_year if first_year < year else item.month == first.month))
+
+    years = sorted({fiscal_year(month) for month in recorded_months if fiscal_year(month) < year})
+    periods = []
+    cumulative = 0
+    for previous in years:
+        key = f"fy{previous}"
+        cumulative += counts[key]
+        periods.append({"key": key, "year": previous, "count": counts[key], "offset": 0, "cumulative": cumulative})
+    for month in month_range(f"{year - 1:04d}-04", f"{year:04d}-03"):
+        recorded = month <= cutoff and month in recorded_months
+        count = counts[month] if recorded else None
+        offset = cumulative if recorded else None
+        cumulative += count or 0
+        periods.append({"key": month, "month": month, "count": count, "offset": offset, "cumulative": cumulative})
+    return {"total": cumulative, "undated_modes": undated, "periods": periods}
+
+
 def advanced_analysis(db, filters, months=None):
     all_items = occurrence_rows(db, InsightFilters())
     items = occurrence_rows(db, filters) if filters.model_dump(exclude_none=True) else all_items
@@ -138,13 +182,17 @@ def advanced_analysis(db, filters, months=None):
             groups[item.mode].append(item)
 
     first_global = {}
+    first_classified = {}
     for item in sorted(all_items, key=occurrence_order):
         if item.mode and item.on:
             first_global.setdefault(item.mode, item)
+            if item.new_known != UNKNOWN and (not filters.date_to or item.on <= filters.date_to):
+                first_classified.setdefault((item.mode, item.month), item.new_known)
 
     first_selected = {}
     selections = defaultdict(set)
     new_count, other_count = Counter(), Counter()
+    new_known_counts = Counter()
     asd_counts, raybg_counts = Counter(), Counter()
     mode_rows = []
     for mode, linked in groups.items():
@@ -158,6 +206,19 @@ def advanced_analysis(db, filters, months=None):
             (new_count if is_new else other_count)[first.month] += 1
             selections["failure_modes", bucket, first.month].update(ids)
 
+        by_month = defaultdict(list)
+        for item in linked:
+            if item.month in known_months:
+                by_month[item.month].append(item)
+        for month, occurrences in by_month.items():
+            global_first = first_global[mode]
+            if global_first.month < month:
+                category = "known"
+            else:
+                category = first_classified.get((mode, month), UNKNOWN)
+            new_known_counts[month, category] += 1
+            selections["new_known", category, month].update(item.id for item in occurrences)
+
         asd = latest_classification(linked, "asd")
         raybg = latest_classification(linked, "raybg")
         software = latest_classification(linked, "software")
@@ -165,6 +226,11 @@ def advanced_analysis(db, filters, months=None):
         raybg_counts[software, raybg] += 1
         selections["asd", asd, ""].update(ids)
         selections["raybg", raybg, software].update(ids)
+        selections["raybg", raybg, "all"].update(ids)
+        selections["raybg", "any_status", software].update(ids)
+        if raybg != UNKNOWN:
+            selections["raybg", "total", software].update(ids)
+            selections["raybg", "total", "all"].update(ids)
         latest = max(linked, key=occurrence_order)
         mode_id = str(min(ids))
         selections["mode", mode_id, ""].update(ids)
@@ -196,6 +262,10 @@ def advanced_analysis(db, filters, months=None):
         return [{"month": month, "total": monthly_totals[month] if month in recorded_months else None,
                  **{key: counts[month, key] if month in recorded_months else None for key in categories}} for month in months]
 
+    new_known_trend = [{"month": month,
+                        **{key: new_known_counts[month, key] if month in recorded_months else None
+                           for key in ("new", "known", UNKNOWN)}} for month in months]
+
     return {
         "coverage": {"complaints": len(items), "classified_complaints": sum(item.mode is not None for item in items),
                      "failure_modes": len(groups), "dated_modes": len(first_selected),
@@ -204,6 +274,8 @@ def advanced_analysis(db, filters, months=None):
                      "mce_complaints": sum(item.mce != UNKNOWN for item in items),
                      "warranty_complaints": sum(item.warranty != UNKNOWN for item in items)},
         "failure_trend": failure_trend,
+        "failure_waterfall": failure_mode_waterfall(db, filters, items, months, recorded_months, selections),
+        "new_known_trend": new_known_trend,
         "asd": [{"key": key, "count": asd_counts[key]} for key in ASD_CATEGORIES],
         "raybg": [{"software": software, **{key: raybg_counts[software, key] for key in RAYBG_CATEGORIES}}
                   for software in SOFTWARE_CATEGORIES],

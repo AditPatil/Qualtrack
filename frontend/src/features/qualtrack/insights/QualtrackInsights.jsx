@@ -218,7 +218,7 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
           <div className="insights-report-groups">
             {report && <>
               <EscalationCharts report={report} filters={filters} onSelect={select} />
-              {report.advanced && <AdvancedCharts key={query} report={report.advanced} onSelect={select} />}
+              {report.advanced && <AdvancedCharts key={query} report={report.advanced} vehicle={filters.vehicle} onSelect={select} />}
             </>}
             <InsightDisclosure sectionId="shop-workload" title="Complaints by shop and priority" description="Shop workload and priority breakdown">
               <ShopChart rows={data.shops} shops={shops} priorities={priorities} onSelect={select} showTitle={false} />

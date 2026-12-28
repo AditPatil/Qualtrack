@@ -394,6 +394,90 @@ button.insights-bar-row {
 .escalation-mode-table th:first-child { min-width: 170px; white-space: normal; }
 .escalation-mode-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; font-size: 0.85rem; }
 
+.raybg-summary {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 500px;
+}
+
+.raybg-table-scroll {
+  overflow-x: auto;
+}
+
+.raybg-table {
+  width: 100%;
+  min-width: 345px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: #111;
+  background: #fff;
+  text-align: center;
+  font-size: .84rem;
+}
+
+.raybg-name-column { width: 37%; }
+.raybg-status-column { width: 9%; }
+
+.raybg-table th,
+.raybg-table td {
+  border: 1px solid #111;
+  padding: 4px 2px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.raybg-table-title {
+  background: #e8eaf1;
+  font-weight: 750;
+}
+
+.raybg-table-category { background: #b9d8ed; }
+.raybg-header-r, .raybg-header-b { color: white; }
+.raybg-table tbody th { font-weight: 400; }
+.raybg-table .raybg-total-row th, .raybg-table .raybg-total-row td { font-weight: 750; }
+
+.raybg-table td button,
+.raybg-reconciliation button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.raybg-table td button {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  margin: -2px 0;
+}
+
+.raybg-table td button:hover,
+.raybg-reconciliation button:hover {
+  color: var(--app-accent);
+  text-decoration: underline;
+}
+
+.raybg-reconciliation {
+  color: var(--app-muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.raybg-reconciliation summary { cursor: pointer; }
+.raybg-reconciliation button { color: var(--app-accent); text-decoration: underline; }
+.raybg-reconciliation p { margin: 6px 0; }
+.raybg-reconciliation ul { padding-left: 20px; margin: 6px 0; }
+
+.failure-waterfall-total {
+  margin: 0;
+  font-size: .95rem;
+  color: var(--app-navy);
+}
+
 @media (max-width: 760px) {
   .insights-overview { grid-template-columns: minmax(0, 1fr); }
 }

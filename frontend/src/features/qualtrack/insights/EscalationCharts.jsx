@@ -28,11 +28,12 @@ export function batchLabel(batch) {
 }
 
 export function Chart({ title, subtitle, categories, series, onSelect, wide = false, zoom = false, pie = false,
-  tableHeading = "Period", emptyMessage = "No recorded data for this view.", showTitle = true, compact = false }) {
+  tableHeading = "Period", emptyMessage = "No recorded data for this view.", showTitle = true, compact = false,
+  waterfall = false, tableSeries = series }) {
   const container = useRef(null);
   const instance = useRef(null);
   const hasData = Boolean(categories.length && series.some((item) => item.data.some((value) => value != null)));
-  const showLegend = !compact || pie || series.length > 1;
+  const showLegend = !waterfall && (!compact || pie || series.length > 1);
 
   useEffect(() => {
     if (!hasData) return;
@@ -55,14 +56,20 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
       color: palette,
       animation: false,
       legend: { show: showLegend, type: "scroll", top: 0, textStyle: { fontSize: 11, color: "#475569" } },
-      tooltip: { trigger: pie ? "item" : "axis", confine: true, renderMode: "richText", ...(pie ? { formatter: "{b}: {c} ({d}%)" } : {}) },
-      ...(!pie ? { grid: { left: 44, right: 20, top: showLegend ? 42 : 15, bottom: zoom ? 90 : compact ? 32 : 48 },
-      xAxis: { type: "category", data: categories, axisLabel: { color: "#475569", rotate: categories.length > 10 ? 40 : 0 },
-        axisLine: { lineStyle: { color: "#cbd5e1" } }, axisTick: { alignWithLabel: true } },
-      yAxis: { type: "value", min: 0, minInterval: 1, axisLabel: { color: "#475569" }, splitLine: { lineStyle: { color: "#e9edf2" } } },
+      tooltip: { trigger: pie ? "item" : "axis", confine: true, renderMode: "richText", ...(pie ? { formatter: "{b}: {c} ({d}%)" } : {}),
+        ...(waterfall ? { formatter: (params) => {
+          const point = params.find((item) => item.seriesIndex === 1);
+          return point?.value == null ? "" : `${point.axisValue}\nAdditional failure modes: ${point.value}`;
+        } } : {}) },
+      ...(!pie ? { grid: { left: waterfall ? 12 : 44, right: 20, top: showLegend ? 42 : 22, bottom: zoom ? 90 : waterfall ? 60 : compact ? 32 : 48 },
+      xAxis: { type: "category", data: categories, axisLabel: { color: waterfall ? "#252525" : "#475569", rotate: waterfall ? 0 : categories.length > 10 ? 40 : 0,
+        ...(waterfall ? { formatter: (label) => label.replace("-", "-\n") } : {}) },
+        ...(waterfall ? { name: "Reporting Month", nameLocation: "middle", nameGap: 38, nameTextStyle: { color: "#252525" } } : {}),
+        axisLine: { lineStyle: { color: waterfall ? "#252525" : "#cbd5e1" } }, axisTick: { alignWithLabel: true } },
+      yAxis: { type: "value", min: 0, minInterval: 1, show: !waterfall, axisLabel: { color: "#475569" }, splitLine: { show: !waterfall, lineStyle: { color: "#e9edf2" } } },
       dataZoom: zoom ? [{ type: "slider", bottom: 8, height: 20, startValue: Math.max(0, categories.length - 18), endValue: categories.length - 1 }, { type: "inside" }] : [] } : {}),
       series: series.map(({ drilldown, ...item }) => ({
-        ...item, cursor: drilldown ? "pointer" : "default", emphasis: { focus: "series" },
+        cursor: drilldown ? "pointer" : "default", emphasis: { focus: "series" }, ...item,
         ...(pie ? { radius: ["43%", "68%"], center: ["50%", "56%"],
           data: item.data.map((value, index) => ({ name: categories[index], value })),
           label: { formatter: "{b}\n{d}%", color: "#475569" }, emphasis: { scale: true } } : {}),
@@ -74,7 +81,7 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
     };
     chart.on("click", click);
     return () => chart.off("click", click);
-  }, [categories, series, onSelect, zoom, hasData, pie, showLegend, compact]);
+  }, [categories, series, onSelect, zoom, hasData, pie, showLegend, compact, waterfall]);
 
   return (
     <section className={`insights-panel escalation-chart${wide ? " escalation-chart-wide" : ""}${compact ? " escalation-chart-compact" : ""}`}>
@@ -87,9 +94,9 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
           <summary>View chart data</summary>
           <div className="escalation-table-scroll">
             <table>
-              <thead><tr><th>{tableHeading}</th>{series.map((item) => <th key={item.name}>{item.name}</th>)}</tr></thead>
+              <thead><tr><th>{tableHeading}</th>{tableSeries.map((item) => <th key={item.name}>{item.name}</th>)}</tr></thead>
               <tbody>{categories.map((category, index) => (
-                <tr key={category}><th scope="row">{category}</th>{series.map((item) => {
+                <tr key={category}><th scope="row">{category}</th>{tableSeries.map((item) => {
                   const value = item.data[index];
                   const selection = value != null && item.drilldown?.(index);
                   return <td key={item.name}>{selection ? <button type="button" onClick={() => onSelect(selection.label, selection.filter)}>{value}</button> : value ?? "—"}</td>;

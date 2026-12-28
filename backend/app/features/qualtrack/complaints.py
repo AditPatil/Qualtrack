@@ -80,7 +80,7 @@ def insights_report(db: Database, filters: Annotated[InsightFilters, Query()]):
 
 class ComplaintFilters(InsightFilters, ComplaintTextFilters):
     view: ComplaintView = "all"
-    p2_metric: Literal["failure_modes", "asd", "raybg", "mce", "warranty", "mode"] | None = None
+    p2_metric: Literal["failure_modes", "failure_waterfall", "new_known", "asd", "raybg", "mce", "warranty", "mode"] | None = None
     p2_bucket: str = Field(default="", max_length=64)
     p2_period: str = Field(default="", max_length=32)
 
@@ -90,7 +90,9 @@ class ComplaintPageFilters(ComplaintFilters):
 
 
 def filtered_complaints(db, filters):
-    statement = complaint_statement(filters.view).where(*insight_conditions(filters), *complaint_text_conditions(filters))
+    # Waterfall bars can refer to earlier FYs outside the selected start date.
+    query_scope = filters.model_copy(update={"date_from": None, "month": None}) if filters.p2_metric == "failure_waterfall" else filters
+    statement = complaint_statement(filters.view).where(*insight_conditions(query_scope), *complaint_text_conditions(filters))
     if filters.p2_metric:
         scope = InsightFilters.model_validate(filters.model_dump())
         _, selections = advanced_analysis(db, scope)
