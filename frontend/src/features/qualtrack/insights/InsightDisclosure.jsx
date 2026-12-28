@@ -1,12 +1,131 @@
-import { createContext, useContext, useId, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 
 const SectionsContext = createContext(null);
 
-export function InsightSections({ children }) {
+export function insightAnchorId(sectionId) {
+  return `insight-${encodeURIComponent(sectionId)}`;
+}
+
+function anchorHref(sectionId) {
+  return `#${encodeURIComponent(insightAnchorId(sectionId))}`;
+}
+
+function findIndexEntry(entries, hash, ancestors = []) {
+  for (const entry of entries) {
+    const path = entry.disclosure === false ? ancestors : [...ancestors, entry.id];
+    if (anchorHref(entry.id) === hash) return { entry, path };
+    const child = entry.children && findIndexEntry(entry.children, hash, path);
+    if (child) return child;
+  }
+  return null;
+}
+
+function IndexLinks({ entries, active, onNavigate, branches, setBranches, ancestors = [] }) {
+  return (
+    <ul className="insights-index-links">
+      {entries.map((entry) => {
+        const path = entry.disclosure === false ? ancestors : [...ancestors, entry.id];
+        const hasChildren = !!entry.children?.length;
+        const listId = `index-children-${encodeURIComponent(entry.id)}`;
+        const containsActive = hasChildren && !!findIndexEntry(entry.children, anchorHref(active || ""));
+        const open = hasChildren && (branches[entry.id] ?? (entry.children.length <= 6 || containsActive));
+        return (
+          <li key={entry.id}>
+            <div className="insights-index-row">
+              <a href={anchorHref(entry.id)} aria-current={active === entry.id ? "location" : undefined}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  if (hasChildren) setBranches((current) => ({ ...current, [entry.id]: true }));
+                  onNavigate(entry, path);
+                }}>{entry.label}</a>
+              {hasChildren && <button type="button" className="insights-index-branch" aria-expanded={open} aria-controls={listId}
+                aria-label={`${open ? "Collapse" : "Expand"} ${entry.label} in report index`}
+                onClick={() => setBranches((current) => ({ ...current, [entry.id]: !open }))}>
+                <span className="insight-disclosure-chevron" aria-hidden="true" />
+              </button>}
+            </div>
+            {hasChildren && <div id={listId} hidden={!open}>
+              <IndexLinks entries={entry.children} active={active} onNavigate={onNavigate} branches={branches} setBranches={setBranches} ancestors={path} />
+            </div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function InsightIndex({ entries, active, onNavigate }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [branches, setBranches] = useState({});
+  const listId = useId();
+  return (
+    <nav className="insights-index" aria-label="Report index">
+      <h2 className="insights-index-title">Report index</h2>
+      <button type="button" className="insights-index-toggle" aria-expanded={mobileOpen} aria-controls={listId}
+        onClick={() => setMobileOpen((value) => !value)}>
+        Report index <span aria-hidden="true" className="insight-disclosure-chevron" />
+      </button>
+      <div className="insights-index-content" id={listId} data-open={mobileOpen}>
+        <IndexLinks entries={entries} active={active} branches={branches} setBranches={setBranches} onNavigate={(entry, path) => {
+          setMobileOpen(false);
+          onNavigate(entry, path);
+        }} />
+      </div>
+    </nav>
+  );
+}
+
+export function InsightSections({ children, index }) {
   const [expanded, setExpanded] = useState({});
+  const [active, setActive] = useState(null);
+  const [destination, setDestination] = useState(null);
+  const handledHash = useRef(null);
+
+  const navigateTo = useCallback((entry, path) => {
+    setExpanded((current) => {
+      const next = { ...current };
+      for (const id of path) next[id] = true;
+      return next;
+    });
+    setActive(entry.id);
+    setDestination({ id: entry.id });
+    const hash = anchorHref(entry.id);
+    handledHash.current = hash;
+    if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
+  }, []);
+
+  // A copied index link also works when the report and its parent sections start collapsed.
+  useEffect(() => {
+    function followHash() {
+      const hash = window.location.hash;
+      if (!hash) {
+        handledHash.current = null;
+        return;
+      }
+      if (handledHash.current === hash) return;
+      const match = findIndexEntry(index, hash);
+      if (match) navigateTo(match.entry, match.path);
+    }
+    followHash();
+    window.addEventListener("hashchange", followHash);
+    return () => window.removeEventListener("hashchange", followHash);
+  }, [index, navigateTo]);
+
+  useEffect(() => {
+    if (!destination) return;
+    const target = document.getElementById(insightAnchorId(destination.id));
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [destination]);
+
   return (
     <SectionsContext.Provider value={{ expanded, setExpanded }}>
-      <div className="qualtrack-insights">{children}</div>
+      <div className="insights-layout">
+        <InsightIndex entries={index} active={active} onNavigate={navigateTo} />
+        <div className="qualtrack-insights">{children}</div>
+      </div>
     </SectionsContext.Provider>
   );
 }
@@ -19,7 +138,8 @@ export default function InsightDisclosure({ sectionId, title, description, defau
   const Heading = nested ? "h3" : "h2";
 
   return (
-    <section className={`insight-disclosure${nested ? " insight-disclosure-nested" : ""}`} aria-labelledby={headingId}>
+    <section id={insightAnchorId(sectionId)} tabIndex={-1}
+      className={`insight-disclosure${nested ? " insight-disclosure-nested" : ""}`} aria-labelledby={headingId}>
       <Heading className="insight-disclosure-heading" id={headingId}>
         <button type="button" aria-expanded={open} aria-controls={contentId}
           onClick={() => setExpanded((current) => ({ ...current, [sectionId]: !(current[sectionId] ?? defaultOpen) }))}>

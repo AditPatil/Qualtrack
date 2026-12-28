@@ -3,10 +3,49 @@ import { ComplaintCard } from "../intake/QualityIntake.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
 import EscalationCharts, { EscalationOverview, batchLabel, categoryLabel, fyLabel } from "./EscalationCharts.jsx";
 import AdvancedCharts from "./AdvancedCharts.jsx";
-import InsightDisclosure, { InsightSections } from "./InsightDisclosure.jsx";
+import InsightDisclosure, { InsightSections, insightAnchorId } from "./InsightDisclosure.jsx";
 import "./QualtrackInsights.css";
 
 const integer = new Intl.NumberFormat();
+
+function reportIndex(data, report) {
+  const entries = [{ id: "filters", label: "Dashboard filters", disclosure: false }];
+  if (!data) return entries;
+  entries.push({ id: "overview", label: "Overview", disclosure: false, children: [
+    ...(report ? [{ id: "overview-monthly", label: "Monthly escalations" }] : []),
+    { id: "overview-aggregates", label: "Top reported aggregates" },
+  ] });
+  if (report) {
+    entries.push(
+      { id: "escalation-trends", label: "Escalation trends", children: [
+        { id: "monthly-trend", label: "Monthly escalation trend" },
+        { id: "model-trend", label: "Model-wise escalation trend" },
+        { id: "quarter-trend", label: "Financial year and quarter comparison" },
+      ] },
+      { id: "production-batch", label: "Production batch-wise complaints" },
+      { id: "aggregate-trends", label: "Aggregate-wise monthly trends", children: report.aggregate_trends.map(({ key }) => ({
+        id: `aggregate-${key}`, label: categoryLabel(key),
+      })) },
+    );
+    if (report.advanced) {
+      entries.push(
+        { id: "failure-modes", label: "Failure modes and corrective actions", children: [
+          { id: "raybg", label: "RAYBG action implementation" },
+          { id: "failure-mode-trend", label: "Cumulative failure mode waterfall" },
+          { id: "new-known-trend", label: "New vs. known failure modes" },
+          { id: "asd", label: "ASD bifurcation" },
+          { id: "failure-mode-register", label: "Recorded failure modes" },
+        ] },
+        { id: "mce-warranty", label: "MCE and warranty analysis", children: [
+          { id: "mce-trend", label: "Pre-MCE vs. MCE escalation trend" },
+          { id: "warranty-trend", label: "Out-of-warranty escalation trend" },
+        ] },
+      );
+    }
+  }
+  entries.push({ id: "shop-workload", label: "Complaints by shop and priority" });
+  return entries;
+}
 
 function Choices({ options }) {
   return Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>);
@@ -163,8 +202,8 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
   }
 
   return (
-    <InsightSections>
-      <div className="qualtrack-controls insights-panel insights-filters" aria-label="Dashboard filters">
+    <InsightSections index={reportIndex(data, report)}>
+      <div id={insightAnchorId("filters")} tabIndex={-1} className="qualtrack-controls insights-panel insights-filters" aria-label="Dashboard filters">
         <label>Financial year<select value={selectedYear || (filters.date_from || filters.date_to ? "custom" : "")} onChange={changeYear}>
           <option value="">All financial years</option>
           <option value="custom" disabled>Custom dates</option>
@@ -191,7 +230,7 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
       {result?.error && <p role="alert">{result.error}</p>}
       {data && (
         <>
-          <div className="insights-summary" aria-label="Complaint counts">
+          <div id={insightAnchorId("overview")} tabIndex={-1} className="insights-summary" aria-label="Complaint counts">
             <button type="button" onClick={() => select("Total complaints", {})}>
               <span>Total complaints</span><strong>{integer.format(data.total)}</strong>
             </button>
