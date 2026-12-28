@@ -2,14 +2,51 @@ import { memo, useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import InsightDisclosure from "./InsightDisclosure.jsx";
 
-echarts.use([BarChart, LineChart, PieChart, AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, LineChart, PieChart, AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, LabelLayout, CanvasRenderer]);
 
 const palette = ["#3278b8", "#1a9a88", "#d28332", "#8460b7", "#c45757", "#507c91", "#788b37", "#a96a92", "#64748b"];
 const dates = new Intl.DateTimeFormat("en", { month: "short", year: "2-digit", timeZone: "UTC" });
 const names = { unknown: "Unknown", cab: "CAB / HVAC", dct: "DCT", ta: "TA", "paint & rust": "Paint & Rust" };
+const counts = new Intl.NumberFormat();
+
+function barLabels(item, series, chart) {
+  if (item.type !== "bar" || item.silent) return {};
+  const stacked = Boolean(item.stack && !item.label);
+  return {
+    label: {
+      show: true, position: stacked ? "inside" : "top", distance: 3,
+      fontSize: 10, fontWeight: 600, color: "#25364b",
+      ...(stacked ? { textBorderColor: "#fff", textBorderWidth: 2 } : {}),
+      formatter: ({ value }) => value > 0 ? counts.format(value) : "",
+      ...item.label,
+    },
+    labelLayout: stacked ? ({ rect }) => {
+      // Resolve the original category even when data zoom filters earlier months.
+      const dataIndex = chart.convertFromPixel({ xAxisIndex: 0 }, rect.x + rect.width / 2);
+      const value = item.data[dataIndex];
+      if (!(value > 0) || !rect.height) return {};
+      const selected = chart.getOption().legend[0].selected || {};
+      const stack = series.filter((entry) => entry.stack === item.stack && selected[entry.name] !== false && entry.data[dataIndex] > 0);
+      const scale = rect.height / value;
+      const preceding = stack.slice(0, stack.indexOf(item)).reduce((sum, entry) => sum + entry.data[dataIndex], 0);
+      let bottom = rect.y + rect.height + preceding * scale;
+      let previous = bottom + 7;
+      // Keep small adjacent segment counts readable within their own category.
+      for (const entry of stack) {
+        const height = entry.data[dataIndex] * scale;
+        const center = Math.min(bottom - height / 2, previous - 14);
+        if (entry === item) return { y: center, verticalAlign: "middle", hideOverlap: rect.width < 20 };
+        bottom -= height;
+        previous = center;
+      }
+      return { hideOverlap: true };
+    } : { hideOverlap: true },
+  };
+}
 
 export function categoryLabel(key) {
   return names[key] || key.replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -68,12 +105,16 @@ export function Chart({ title, subtitle, categories, series, onSelect, wide = fa
         axisLine: { lineStyle: { color: waterfall ? "#252525" : "#cbd5e1" } }, axisTick: { alignWithLabel: true } },
       yAxis: { type: "value", min: 0, minInterval: 1, show: !waterfall, axisLabel: { color: "#475569" }, splitLine: { show: !waterfall, lineStyle: { color: "#e9edf2" } } },
       dataZoom: zoom ? [{ type: "slider", bottom: 8, height: 20, startValue: Math.max(0, categories.length - 18), endValue: categories.length - 1 }, { type: "inside" }] : [] } : {}),
-      series: series.map(({ drilldown, ...item }) => ({
-        cursor: drilldown ? "pointer" : "default", emphasis: { focus: "series" }, ...item,
-        ...(pie ? { radius: ["43%", "68%"], center: ["50%", "56%"],
-          data: item.data.map((value, index) => ({ name: categories[index], value })),
-          label: { formatter: "{b}\n{d}%", color: "#475569" }, emphasis: { scale: true } } : {}),
-      })),
+      series: series.map((entry) => {
+        const { drilldown, ...item } = entry;
+        return {
+          cursor: drilldown ? "pointer" : "default", emphasis: { focus: "series" }, ...item,
+          ...barLabels(entry, series, chart),
+          ...(pie ? { radius: ["43%", "68%"], center: ["50%", "56%"],
+            data: item.data.map((value, index) => ({ name: categories[index], value })),
+            label: { formatter: "{b}\n{d}%", color: "#475569" }, emphasis: { scale: true } } : {}),
+        };
+      }),
     }, { notMerge: true });
     const click = ({ seriesIndex, dataIndex }) => {
       const selection = series[seriesIndex]?.drilldown?.(dataIndex);

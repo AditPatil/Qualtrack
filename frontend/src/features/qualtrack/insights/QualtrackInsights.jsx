@@ -95,14 +95,26 @@ function ShopChart({ rows, shops, priorities, onSelect, showTitle = true }) {
         {groups.map(({ shop, label, segments, total }) => (
           <li className="insights-bar-row" key={shop}>
             <span>{label}</span>
-            <div className="insights-stack">
-              {segments.map(({ priority, name, count }) => (
-                <button type="button" className={"insights-segment " + priority} key={priority}
-                  style={{ width: count / max * 100 + "%" }}
-                  title={label + " · " + name + " · " + count}
-                  aria-label={label + ", " + name + ", " + count + " complaints"}
-                  onClick={() => onSelect(label + " · " + name, { shop, priority })} />
-              ))}
+            <div className="insights-shop-bar">
+              <div className="insights-stack">
+                {segments.map(({ priority, name, count }) => (
+                  <button type="button" className={"insights-segment " + priority} key={priority}
+                    style={{ width: count / max * 100 + "%" }}
+                    title={label + " · " + name + " · " + count}
+                    aria-label={label + ", " + name + ", " + count + " complaints"}
+                    onClick={() => onSelect(label + " · " + name, { shop, priority })}>
+                    <span aria-hidden="true">{integer.format(count)}</span>
+                  </button>
+                ))}
+              </div>
+              {segments.length > 1 && <div className="insights-segment-counts">
+                {segments.map(({ priority, name, count }) => (
+                  <button type="button" key={priority} aria-label={label + ", " + name + ", " + count + " complaints"}
+                    onClick={() => onSelect(label + " · " + name, { shop, priority })}>
+                    <span className={"insights-dot " + priority} aria-hidden="true" />{integer.format(count)}
+                  </button>
+                ))}
+              </div>}
             </div>
             <strong>{integer.format(total)}</strong>
           </li>
