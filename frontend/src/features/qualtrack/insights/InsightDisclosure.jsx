@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { Children, cloneElement, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 
 const SectionsContext = createContext(null);
 
@@ -95,6 +95,14 @@ export function InsightSections({ children, index }) {
     if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
   }, []);
 
+  const closeCard = useCallback((sectionId, groupId) => {
+    setActive(groupId);
+    setDestination({ id: sectionId });
+    const hash = anchorHref(groupId);
+    handledHash.current = hash;
+    window.history.replaceState(window.history.state, "", hash);
+  }, []);
+
   // A copied index link also works when the report and its parent sections start collapsed.
   useEffect(() => {
     function followHash() {
@@ -121,12 +129,50 @@ export function InsightSections({ children, index }) {
   }, [destination]);
 
   return (
-    <SectionsContext.Provider value={{ expanded, setExpanded }}>
+    <SectionsContext.Provider value={{ expanded, setExpanded, active, navigateTo, closeCard }}>
       <div className="insights-layout">
         <InsightIndex entries={index} active={active} onNavigate={navigateTo} />
         <div className="qualtrack-insights">{children}</div>
       </div>
     </SectionsContext.Provider>
+  );
+}
+
+// The card uses the same data and chart component as its full-width detail view.
+export function InsightCard({ sectionId, title, description, children, selected, onOpen }) {
+  const titleId = useId();
+  return (
+    <article id={selected ? undefined : insightAnchorId(sectionId)} tabIndex={-1}
+      className={`insight-card${selected ? " insight-card-selected" : ""}`} aria-labelledby={titleId}>
+      <h3 id={titleId}><button type="button" aria-expanded={selected} onClick={onOpen}>
+        <span>{title}</span><span className="insight-card-expand" aria-hidden="true">{selected ? "−" : "↗"}</span>
+      </button></h3>
+      <div className="insight-card-preview" aria-hidden="true">{cloneElement(children, { preview: true })}</div>
+      {description && <p className="insight-card-summary">{description}</p>}
+    </article>
+  );
+}
+
+export function InsightGallery({ groupId, children }) {
+  const { active, navigateTo, closeCard } = useContext(SectionsContext);
+  const cards = Children.toArray(children);
+  const selected = cards.find((card) => card.props.sectionId === active);
+  const detailHeading = useId();
+  return (
+    <div className="insight-gallery">
+      {selected && <section key={selected.props.sectionId} className="insight-gallery-detail" id={insightAnchorId(selected.props.sectionId)} tabIndex={-1} aria-labelledby={detailHeading}>
+        <header><h3 id={detailHeading}>{selected.props.title}</h3>
+          <button type="button" onClick={() => closeCard(selected.props.sectionId, groupId)}>Close chart</button>
+        </header>
+        {selected.props.children}
+      </section>}
+      <div className="insight-gallery-grid">
+        {cards.map((card) => cloneElement(card, {
+          selected: card === selected,
+          onOpen: () => card === selected ? closeCard(card.props.sectionId, groupId) : navigateTo({ id: card.props.sectionId }, [card.props.sectionId]),
+        }))}
+      </div>
+    </div>
   );
 }
 
