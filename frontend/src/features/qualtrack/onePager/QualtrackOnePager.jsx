@@ -1,3 +1,4 @@
+import { formatDateField } from "../dates.js";
 import { useEffect, useState } from "react";
 import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
 import ShopWorkHistory from "../components/ShopWorkHistory.jsx";
@@ -142,7 +143,7 @@ export default function QualtrackOnePager({ id, shop }) {
                 <legend>{section.label}</legend>
                 <div className="one-pager-fields">
                   {section.fields.map((field) => {
-                    const value = edits[field.key] ?? draft.values[field.key];
+                    const value = edits[field.key] ?? formatDateField(field.label, draft.values[field.key]);
                     const props = { value, maxLength: field.limit, placeholder: "Pending",
                       onChange: (event) => {
                         const { value } = event.target;

@@ -10,6 +10,8 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from xml.etree.ElementTree import ParseError
 
+from app.database.master_rules_v1 import canonical_label, reason_priority
+
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
 MAX_UNPACKED_BYTES = 512 * 1024 * 1024
 MAX_ROWS = 5000
@@ -44,14 +46,7 @@ def display(value):
 
 
 def suggested_priority(reason):
-    key = normalized(reason)
-    if re.search(r"\bsafety\b", key):
-        return "safety"
-    if re.search(r"\bearly\b", key) and re.search(r"\b(km|kms|failure|failures)\b", key):
-        return "early_failure"
-    if re.search(r"\b(repeat|repeated|repetitive)\b", key):
-        return "repetitive"
-    return None
+    return reason_priority(canonical_label("administrative_reasons", reason))
 
 
 CAR_LINE_SHOPS = {
@@ -105,18 +100,20 @@ def complaint_values(fields):
             model = matches[0].title()
         if not car_line_shop(car_line) and car_line_shop(model):
             car_line = model
-    reason = first_value(keys, *REASON_HEADERS)
+    reason = canonical_label("administrative_reasons", first_value(keys, *REASON_HEADERS))
+    car_line = canonical_label("car_lines", car_line)
+    model = canonical_label("vehicle_models", model)
     return {
         "fields": fields, "complaint": first_value(keys, *VOC_HEADERS),
-        "car_line": car_line, "model": model, "reason": reason, "aggregate": keys.get("aggregate", ""),
+        "car_line": car_line, "model": model, "reason": reason, "aggregate": canonical_label("aggregates", keys.get("aggregate", "")),
         "excel_priority": suggested_priority(reason), "escalation_date": keys.get("escalation date", ""),
         **typed_fields(fields),
     }
 
 
-def typed_fields(fields):
-    values = {normalized(header): value for header, value in fields.items()}
-    raw_date = values.get("escalation date", "")
+def parse_date(raw_date):
+    if not raw_date:
+        return None
     try:
         date_value = datetime.fromisoformat(raw_date).date()
     except ValueError:
@@ -127,6 +124,13 @@ def typed_fields(fields):
                 break
             except ValueError:
                 continue
+    return date_value
+
+
+def typed_fields(fields):
+    values = {normalized(header): value for header, value in fields.items()}
+    raw_date = values.get("escalation date", "")
+    date_value = parse_date(raw_date)
 
     def number(*names):
         try:

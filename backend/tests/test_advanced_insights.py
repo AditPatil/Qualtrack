@@ -6,14 +6,14 @@ from openpyxl import Workbook
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.database import models as database_models
-from app.database.session import Base
+from app.database.migrations import initialize_database
 from app.features.qualtrack.advanced_insights import advanced_analysis
-from app.features.qualtrack.complaints import ComplaintFilters, filtered_complaints, route_complaints, refresh_task
+from app.features.qualtrack.complaints import ComplaintFilters, filtered_complaints
 from app.features.qualtrack.insights import InsightFilters
 from app.features.qualtrack.intake.parser import complaint_values, read_complaints
-from app.features.qualtrack.intake.workbooks import apply_snapshot, resolve_review, upload_tracker
-from app.features.qualtrack.models import ComplaintSourceRow, ImportedComplaint
+from app.features.qualtrack.intake.workbooks import resolve_review, upload_tracker
+from app.features.qualtrack.intake.records import apply_snapshot, accept_source
+from app.features.qualtrack.models import ComplaintSourceRow, Complaint
 from app.features.qualtrack.vehicle_history import vehicle_history, vehicle_summaries
 
 
@@ -43,8 +43,14 @@ def raw_row(day, model, serial, mode, new, asd, raybg, mce, warranty, software="
 class AdvancedInsightsTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://")
-        Base.metadata.create_all(self.engine)
+        initialize_database(self.engine)
         self.db = Session(self.engine)
+
+    def add_complaint(self, values, fingerprint):
+        complaint = apply_snapshot(self.db, Complaint(), values)
+        accept_source(self.db, complaint, ComplaintSourceRow(
+            fields=values["fields"], fingerprint=fingerprint, outcome="manual"))
+        return complaint
 
     def tearDown(self):
         self.db.close()
@@ -64,7 +70,8 @@ class AdvancedInsightsTests(unittest.TestCase):
         self.assertEqual(rows[0]["vin"], "MAT00000000000001")
         self.assertEqual(rows[0]["fields"]["Additional tracker field"], "Stored custom value")
         self.assertEqual(rows[0]["mileage_km"], 1000)
-        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        for row in rows:
+            self.add_complaint(row, row["fingerprint"])
         self.db.commit()
 
         report, selections = advanced_analysis(self.db, InsightFilters())
@@ -91,21 +98,19 @@ class AdvancedInsightsTests(unittest.TestCase):
     def test_detailed_import_review_and_classification_retention(self):
         initial = {"Model": "Nexon", "Car line": "Nexon", "VOC": "Battery issue", "Administrative Reason": "Repeat complaint",
                    "Escalation date": "2026-04-02", "VIN": "MAT00000000000001", "Aggregate": "Battery"}
-        complaint = ImportedComplaint(fingerprint="original", source_file="basic.xlsx", source_sheet="Sheet", source_row=2,
-                                      **complaint_values(initial))
-        self.db.add(complaint)
+        complaint = self.add_complaint(complaint_values(initial), "original")
         self.db.commit()
         content = workbook_bytes({"Nexon": [raw_row(date(2026, 4, 1), "Nexon XZA", 1, "Battery discharge", "New", "A", "R", "Pre-MCE2", "Out of warranty")]})
-        result = upload_tracker(self.db, "detailed.xlsx", content, route_complaints, refresh_task)
+        result = upload_tracker(self.db, "detailed.xlsx", content)
         self.assertEqual(result["review"], 1)
         self.assertEqual(result["imported"], 0)
-        row = self.db.scalar(select(ComplaintSourceRow))
+        row = self.db.scalar(select(ComplaintSourceRow).filter_by(outcome="review"))
         self.assertEqual(row.candidate_ids, [complaint.id])
         row_id, complaint_id, fingerprint = row.id, complaint.id, complaint.fingerprint
         self.db.commit()
-        self.assertEqual(resolve_review(self.db, row_id, complaint_id, fingerprint, refresh_task, route_complaints)["complaint_id"], complaint_id)
+        self.assertEqual(resolve_review(self.db, row_id, complaint_id, fingerprint)["complaint_id"], complaint_id)
         # The same classification survives a subsequent basic-tracker snapshot.
-        apply_snapshot(complaint, complaint_values(initial))
+        apply_snapshot(self.db, complaint, complaint_values(initial))
         self.db.commit()
         report, _ = advanced_analysis(self.db, InsightFilters())
         self.assertEqual(report["coverage"]["failure_modes"], 1)
@@ -125,7 +130,8 @@ class AdvancedInsightsTests(unittest.TestCase):
             raw_row(date(2026, 5, 4), "Nexon XZA", 20, "Connector failure", "Known", "D", "B", "MCE", None, "Software"),
         ]})
         rows = read_complaints(content, "trackers.xlsx")
-        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        for row in rows:
+            self.add_complaint(row, row["fingerprint"])
         self.db.commit()
         filters = InsightFilters(vehicle="nexon", date_from=date(2026, 4, 1), date_to=date(2026, 9, 30))
         report, selections = advanced_analysis(self.db, filters)
@@ -158,7 +164,8 @@ class AdvancedInsightsTests(unittest.TestCase):
             raw_row(date(2026, 4, 10), "Nexon XZA", 22, "Connector failure", "New", "D", "B", "MCE", None),
         ]})
         rows = read_complaints(content, "trackers.xlsx")
-        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        for row in rows:
+            self.add_complaint(row, row["fingerprint"])
         self.db.commit()
         report, _ = advanced_analysis(self.db, InsightFilters(date_to=date(2026, 4, 5)))
         self.assertEqual(report["new_known_trend"], [{"month": "2026-04", "new": 0, "known": 0, "unknown": 1}])
@@ -172,10 +179,11 @@ class AdvancedInsightsTests(unittest.TestCase):
             raw_row(date(2026, 5, 1), "Nexon XZ", 2, "Connector failure", "New", "D", "Y", "MCE", None),
         ]})
         rows = read_complaints(content, "trackers.xlsx")
-        self.db.add_all(ImportedComplaint(**{key: value for key, value in row.items() if key != "skipped"}) for row in rows)
+        for row in rows:
+            self.add_complaint(row, row["fingerprint"])
         self.db.commit()
         pending = workbook_bytes({"Nexon": [raw_row(date(2026, 7, 1), "Nexon XZ", 1, "Battery discharge", "Known", "S", "B", "MCE2", None)]})
-        result = upload_tracker(self.db, "new.xlsx", pending, route_complaints, refresh_task)
+        result = upload_tracker(self.db, "new.xlsx", pending)
         self.assertEqual(result["review"], 1)
         vin = rows[0]["vin"]
         history = vehicle_history(self.db, vin)

@@ -21,7 +21,7 @@ export default defineConfig(({ command }) => {
   return {
     ...config,
     server: {
-      host: https ? "0.0.0.0" : "127.0.0.1",
+      host: "0.0.0.0",
       port: 5174,
       strictPort: true,
       https,

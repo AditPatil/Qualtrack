@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { formatDate } from "../dates.js";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { qualtrackRequest } from "../api.js";
+import { newRequestId, qualtrackRequest } from "../api.js";
 import { IssueDialog } from "../components/QualtrackIssueCard.jsx";
 import { ComplaintDetails } from "../intake/QualityIntake.jsx";
-import { exportChatAnswer, exportChatComplaints } from "./chatExport.js";
+import { chatComplaintColumns, chatComplaintRows, exportChatAnswer, exportChatComplaints } from "./chatExport.js";
 
 const maxAttachments = 8;
 const attachmentTypes = ".xlsx,.docx,.pptx,.pdf,.csv";
@@ -24,15 +25,49 @@ function Scope({ filters, config }) {
     model: "Model", models: "Models", car_line: "Car line", vin: "VIN", complaint_id: "Complaint", max_kms: "Maximum km", min_kms: "Minimum km" };
   const values = Object.entries(filters);
   return values.length > 0 && <p className="insights-chat-scope">{values.map(([key, value]) =>
-    [names[key], Array.isArray(value) ? value.join(", ") : labels[key]?.[value] || value].filter(Boolean).join(" ")
+    [names[key], Array.isArray(value) ? value.join(", ") : labels[key]?.[value] || (key === "date_from" || key === "date_to" ? formatDate(value) : value)].filter(Boolean).join(" ")
   ).join(" · ")}</p>;
+}
+
+function ComplaintPreview({ complaints }) {
+  const pageSize = 10;
+  const [page, setPage] = useState(0);
+  const rows = useMemo(() => chatComplaintRows(complaints), [complaints]);
+  const pageCount = Math.ceil(rows.length / pageSize);
+  const currentPage = Math.min(page, pageCount - 1);
+  const start = currentPage * pageSize;
+  const end = Math.min(start + pageSize, rows.length);
+
+  useEffect(() => { setPage(0); }, [complaints]);
+
+  return (
+    <section className="chat-complaint-preview">
+      <h4>Matching complaints</h4>
+      <div className="chat-analysis-table-wrap">
+        <table className="chat-complaint-table" aria-label="Matching complaints for Excel export">
+          <thead><tr>{chatComplaintColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
+          <tbody>
+            {rows.slice(start, end).map((row) => <tr key={row[0]}>
+              {row.map((value, column) => <td key={column}>{value}</td>)}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div className="chat-complaint-pagination">
+        <span role="status">{start + 1}–{end} of {rows.length} complaints</span>
+        {pageCount > 1 && <div className="chat-complaint-page-actions">
+          <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+          <button type="button" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
+        </div>}
+      </div>
+    </section>
+  );
 }
 
 function Answer({ result, question, config, onOpenIssue }) {
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState("");
   const [visibleCount, setVisibleCount] = useState(10);
-  const [showAllIssues, setShowAllIssues] = useState(false);
   const analysis = result.analysis;
   const complaints = result.complaints || result.sources;
   const renderReferences = (text) => text.split(/((?:\bComplaints?\s*)?#\s*\d+)/gi).map((part, index) => {
@@ -41,7 +76,7 @@ function Answer({ result, question, config, onOpenIssue }) {
     return source ? (
       <button key={index} type="button" className="insights-chat-reference" aria-haspopup="dialog"
         onClick={() => onOpenIssue(source)}>{part}</button>
-    ) : part;
+    ) : part.replace(/\b\d{4}-\d{2}-\d{2}\b/g, formatDate);
   });
 
   async function download(format) {
@@ -63,49 +98,22 @@ function Answer({ result, question, config, onOpenIssue }) {
       <Scope filters={result.filters} config={config} />
       {analysis && <>
         {result.tracker_answer && <h4>QualTrack complaint analysis</h4>}
+        {result.complaints?.length > 0 && <>
+          <ComplaintPreview complaints={result.complaints} />
+          <div className="chat-analysis-download">
+            <button type="button" disabled={Boolean(exporting)} onClick={() => download("complaints")}>{exporting === "complaints" ? "Preparing Excel…" : `Download Excel (${complaints.length} complaints)`}</button>
+            <button type="button" className="chat-analysis-download-detail" disabled={Boolean(exporting)} onClick={() => download("analysis")}>
+              {exporting === "analysis" ? "Preparing analysis…" : "Download Detailed Analysis"}
+            </button>
+            {exportError && <p role="alert">{exportError}</p>}
+          </div>
+        </>}
         <div className="chat-analysis-metrics" aria-label="Complaint statistics">
           {[["Complaints", analysis.metrics.total], ["Repeat flagged", analysis.metrics.repeat_flagged],
             ["Below 1,000 km", analysis.metrics.under_1000_km], ["Open safety", analysis.metrics.open_safety]].map(([label, count]) => (
             <div key={label}><strong>{count}</strong><span>{label}</span></div>
           ))}
         </div>
-        {!!(result.observations || []).length && <section className="chat-analysis-section">
-          <h4>Key observations</h4><ul>{result.observations.map((item, index) => <li key={index}>{renderReferences(item)}</li>)}</ul>
-        </section>}
-        {!!analysis.issues.length && <section className="chat-analysis-section">
-          <h4>Reported issues</h4>
-          {analysis.comparison_period && <p className="insights-chat-scope">{analysis.comparison_period.current_from} to {analysis.comparison_period.current_to} compared with {analysis.comparison_period.from} to {analysis.comparison_period.to}</p>}
-          <div className="chat-analysis-table-wrap"><table className="chat-analysis-table">
-            <thead><tr><th>Issue</th><th>Count</th>{analysis.comparison_period && <><th>Previous</th><th>Change</th></>}</tr></thead>
-            <tbody>{(showAllIssues ? analysis.issues : analysis.issues.slice(0, 8)).map((item) => <tr key={item.label}>
-              <td>{item.label}</td><td>{item.count}</td>{analysis.comparison_period && <><td>{item.previous_count}</td>
-                <td>{item.change_percent == null ? "—" : `${item.change_percent > 0 ? "+" : ""}${item.change_percent}%`}</td></>}
-            </tr>)}</tbody>
-          </table></div>
-          {analysis.issues.length > 8 && <button type="button" className="chat-analysis-expand" onClick={() => setShowAllIssues((value) => !value)}>
-            {showAllIssues ? "Show fewer issues" : `Show all ${analysis.issues.length} issue categories`}
-          </button>}
-        </section>}
-        {!!(result.actions || []).length && <section className="chat-analysis-section">
-          <h4>Recorded action examples</h4><ul>{result.actions.map((item, index) => <li key={index}>{renderReferences(item)}</li>)}</ul>
-        </section>}
-        <details className="chat-analysis-details"><summary>Model, aggregate and monthly breakdown</summary>
-          {[["Models", analysis.models], ["Aggregates", analysis.aggregates], ["Months", analysis.months]].map(([label, items]) => (
-            <section key={label}><h4>{label}</h4><dl className="insights-chat-groups">
-              {items.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.count}</dd></div>)}
-            </dl></section>
-          ))}
-        </details>
-        {(analysis.models.length > 1 || analysis.months.length > 1) && <details className="chat-analysis-details">
-          <summary>Issue comparisons by model and month</summary>
-          {[["Model", analysis.models, analysis.issues_by_model], ["Month", analysis.months, analysis.issues_by_month]]
-            .filter(([, categories]) => categories.length > 1).map(([label, , items]) => <section key={label}>
-              <h4>{label}</h4><div className="chat-analysis-table-wrap"><table className="chat-analysis-table">
-                <thead><tr><th>{label}</th><th>Issue</th><th>Count</th></tr></thead>
-                <tbody>{items.map((item) => <tr key={`${item.dimension}-${item.label}`}><td>{item.dimension}</td><td>{item.label}</td><td>{item.count}</td></tr>)}</tbody>
-              </table></div>
-            </section>)}
-        </details>}
       </>}
       {!!result.groups.length && (
         <section className="chat-analysis-section"><h4>Requested breakdown</h4><dl className="insights-chat-groups">
@@ -118,19 +126,12 @@ function Answer({ result, question, config, onOpenIssue }) {
         </p>
       ))}
       {result.warning && <p className="insights-chat-scope" role="status">{result.warning}</p>}
-      {analysis && complaints.length > 0 && <div className="chat-analysis-download">
-        <button type="button" disabled={Boolean(exporting)} onClick={() => download("complaints")}>{exporting === "complaints" ? "Preparing Excel…" : `Download Excel (${complaints.length} complaints)`}</button>
-        <button type="button" className="chat-analysis-download-detail" disabled={Boolean(exporting)} onClick={() => download("analysis")}>
-          {exporting === "analysis" ? "Preparing analysis…" : "Download Detailed Analysis"}
-        </button>
-        {exportError && <p role="alert">{exportError}</p>}
-      </div>}
       {!!complaints.length && <details className="chat-analysis-details"><summary>View supporting complaints ({complaints.length})</summary>
       {complaints.slice(0, visibleCount).map((source) => (
         <button key={source.id} type="button" className="insights-chat-source" aria-haspopup="dialog"
           onClick={() => onOpenIssue(source)}>
           <strong>{source.issue_category || source.aggregate || "Complaint"} · #{source.id}</strong>
-          <span className="insights-chat-source-meta">{source.shop} {"·"} {source.date || "Date unavailable"}</span>
+          <span className="insights-chat-source-meta">{source.shop} {"·"} {formatDate(source.date) || "Date unavailable"}</span>
           <span className="qualtrack-issue-clamp">{source.voc}</span>
           <span className="insights-chat-source-open">View issue {"→"}</span>
         </button>
@@ -166,14 +167,6 @@ function ChatIssueDialog({ source, config, shopPage, shop, onClose }) {
       {item && <ComplaintDetails item={item} config={config} showWorkbook={!shopPage} shopScope={shopPage ? shop : null} />}
     </IssueDialog>
   );
-}
-
-function newSessionId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 function endSession(session) {
@@ -215,9 +208,11 @@ function useChatSession(session) {
 
 export default function QualtrackChat({ filters, config, shopPage, disabled, inline }) {
   const [open, setOpen] = useState(false);
-  const [session, setSession] = useState(newSessionId);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [session, setSession] = useState(newRequestId);
   const [drafts, setDrafts] = useState({});
   const [turns, setTurns] = useState([]);
+  const [pendingQuestion, setPendingQuestion] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -228,10 +223,17 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
   const request = useRef(null);
   const launcher = useRef(null);
   const title = useRef(null);
+  const panel = useRef(null);
+  const fullscreenButton = useRef(null);
+  const transcript = useRef(null);
+  const questionInput = useRef(null);
+  const focusAfterSend = useRef(null);
   const scope = filters.shop || "all";
   const location = window.location.pathname + window.location.search;
   const question = drafts[scope] || "";
   const visibleTurns = turns.filter((turn) => turn.scope === scope);
+  const pending = pendingQuestion?.scope === scope ? pendingQuestion : null;
+  const chatVisible = inline || open;
   const runtime = useChatSession(session);
   const attachmentPath = "/chat/sessions/" + session + "/attachments";
   const attachmentIds = attachments.filter((item) => item.status === "ready").map((item) => item.id);
@@ -251,9 +253,12 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
     }
     function restored(event) {
       if (!event.persisted) return;
-      setSession(newSessionId());
+      setSession(newRequestId());
       setOpen(false);
+      setFullscreen(false);
       setBusy(false);
+      setPendingQuestion(null);
+      focusAfterSend.current = null;
       setDrafts({});
       setTurns([]);
       resetAttachments();
@@ -276,6 +281,50 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
     setSelectedIssue(null);
   }, [location, scope, session]);
 
+  useEffect(() => {
+    setFullscreen(false);
+  }, [location, scope]);
+
+  useEffect(() => {
+    if (!fullscreen || !panel.current) return;
+    fullscreenButton.current?.focus({ preventScroll: true });
+    const previousOverflow = document.body.style.overflow;
+    const background = [];
+    // Keep the existing chat mounted and prevent interaction with the covered page.
+    for (let element = panel.current; element && element !== document.body; element = element.parentElement) {
+      for (const sibling of element.parentElement.children) {
+        if (sibling !== element && !sibling.inert) {
+          sibling.inert = true;
+          background.push(sibling);
+        }
+      }
+    }
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      background.forEach((element) => { element.inert = false; });
+    };
+  }, [fullscreen]);
+
+  useLayoutEffect(() => {
+    const container = transcript.current;
+    if (!chatVisible || !container) return;
+    const latest = container.lastElementChild;
+    if (!latest) {
+      container.scrollTop = 0;
+      return;
+    }
+    const latestQuestion = latest.querySelector(".insights-chat-question") || latest;
+    container.scrollTop += latestQuestion.getBoundingClientRect().top - container.getBoundingClientRect().top - 8;
+  }, [chatVisible, scope, visibleTurns.length, pending]);
+
+  useLayoutEffect(() => {
+    if (busy || focusAfterSend.current === null) return;
+    const submittedScope = focusAfterSend.current;
+    focusAfterSend.current = null;
+    if (submittedScope === scope && chatVisible) questionInput.current?.focus({ preventScroll: true });
+  }, [busy, scope, chatVisible]);
+
   function setQuestion(value) {
     setDrafts((previous) => ({ ...previous, [scope]: value }));
   }
@@ -287,18 +336,36 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
   }
 
   function minimize() {
+    setFullscreen(false);
     setOpen(false);
     requestAnimationFrame(() => launcher.current?.focus());
+  }
+
+  function clearChat() {
+    if (pending) {
+      request.current?.abort();
+      request.current = null;
+      setBusy(false);
+      setPendingQuestion(null);
+      focusAfterSend.current = scope;
+    }
+    setTurns((previous) => previous.filter((turn) => turn.scope !== scope));
+    setQuestion("");
+    setSelectedIssue(null);
+    setError("");
+    if (!busy) questionInput.current?.focus({ preventScroll: true });
   }
 
   function retry() {
     request.current?.abort();
     setBusy(false);
+    setPendingQuestion(null);
+    focusAfterSend.current = null;
     setError("");
     endSession(session);
     resetAttachments();
     setTurns((previous) => previous.filter((turn) => !turn.attachmentKey));
-    setSession(newSessionId());
+    setSession(newRequestId());
   }
 
   async function addAttachments(event) {
@@ -313,7 +380,7 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
     uploadBatch.current = batch;
     setUploading(true);
     const queued = files.map((file) => ({
-      key: newSessionId(), filename: file.name, status: "queued",
+      key: newRequestId(), filename: file.name, status: "queued",
     }));
     setAttachments((previous) => [...previous, ...queued]);
     try {
@@ -393,6 +460,8 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
     setBusy(true);
     setError("");
     const submittedQuestion = question.trim();
+    focusAfterSend.current = scope;
+    setPendingQuestion({ scope, question: submittedQuestion });
     try {
       const history = visibleTurns.filter((turn) => !turn.attachmentKey || turn.attachmentKey === attachmentKey)
         .slice(-2).flatMap((turn) => [
@@ -410,18 +479,36 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
     } catch (err) {
       if (!controller.signal.aborted) setError(err.message);
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        setPendingQuestion(null);
+      }
     }
   }
 
   return (
     <div className={inline ? "qualtrack-chat-inline" : "qualtrack-chat-float"}>
-      {inline || open ? (
-        <section className="insights-panel insights-chat" aria-labelledby="insights-chat-heading"
-          onKeyDown={(event) => { if (!inline && event.key === "Escape") minimize(); }}>
+      {chatVisible ? (
+        <section ref={panel} className={`insights-panel insights-chat${fullscreen ? " insights-chat-fullscreen" : ""}`}
+          aria-labelledby="insights-chat-heading" role={fullscreen ? "dialog" : undefined} aria-modal={fullscreen || undefined}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (fullscreen) {
+              event.preventDefault();
+              setFullscreen(false);
+              fullscreenButton.current?.focus();
+            } else if (!inline) minimize();
+          }}>
           <header>
             <h2 id="insights-chat-heading" ref={title} tabIndex={-1}>Ask QualTrack</h2>
-            {!inline && <button type="button" onClick={minimize}>Minimize</button>}
+            <div className="qualtrack-chat-actions">
+              <button ref={fullscreenButton} type="button" onClick={() => setFullscreen((value) => !value)}>
+                {fullscreen ? "Exit full screen" : "Full screen"}
+              </button>
+              <button type="button" onClick={clearChat} disabled={!visibleTurns.length && !pending && !question && !error}>Clear chat</button>
+              {!inline && <button type="button" onClick={minimize}>Minimize</button>}
+            </div>
           </header>
           <Scope filters={filters} config={config} />
           {disabled && <p role="status">Correct the dashboard dates before asking a question.</p>}
@@ -429,21 +516,24 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
           {runtime.status === "failed" && (
             <><p role="alert">{runtime.error || "Could not start Ask QualTrack."}</p><button type="button" onClick={retry}>Reconnect</button></>
           )}
-          {runtime.status === "ready" && !visibleTurns.length && (
+          {runtime.status === "ready" && !visibleTurns.length && !pending && (
             <div className="insights-chat-examples">
               {(filters.shop ? ["How many open issues does this shop have?", examples[1]] : examples).map((example) => (
                 <button key={example} type="button" onClick={() => setQuestion(example)}>{example}</button>
               ))}
             </div>
           )}
-          <div className="insights-chat-turns" aria-live="polite">
+          <div ref={transcript} className="insights-chat-turns" aria-live="polite">
             {visibleTurns.map((turn, index) => (
-              <article key={index}>
-                <h3>{turn.question}</h3>
+              <article key={index} className="insights-chat-turn">
+                <h3 className="insights-chat-question">{turn.question}</h3>
                 <Answer result={turn.result} question={turn.question} config={config} onOpenIssue={setSelectedIssue} />
               </article>
             ))}
-            {busy && <p role="status">Analyzing complaints and preparing the answer… The first analysis may take longer.</p>}
+            {busy && <article className="insights-chat-turn">
+              {pending && <h3 className="insights-chat-question">{pending.question}</h3>}
+              <p className="insights-chat-answer insights-chat-pending" role="status">Analyzing complaints and preparing the answer… The first analysis may take longer.</p>
+            </article>}
           </div>
           {attachments.length > 0 && (
             <ul className="qualtrack-chat-attachments" aria-label="Chat attachments" aria-live="polite">
@@ -472,7 +562,7 @@ export default function QualtrackChat({ filters, config, shopPage, disabled, inl
               disabled={busy || processing || runtime.status !== "ready" || attachments.length >= maxAttachments}
               title="XLSX, DOCX, PPTX, PDF or CSV, up to 20 MB per file">Attach files</button>
             <label>Question
-              <input value={question} placeholder="Ask about complaints or attached documents" maxLength={700}
+              <input ref={questionInput} value={pending ? "" : question} placeholder="Ask about complaints or attached documents" maxLength={700}
                 onChange={(event) => setQuestion(event.target.value)} disabled={busy} />
             </label>
             <button type="submit" disabled={busy || disabled || processing || runtime.status !== "ready" || !question.trim()}>Send</button>

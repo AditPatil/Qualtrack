@@ -1,3 +1,4 @@
+import { formatDateTime } from "../dates.js";
 import "./ShopWork.css";
 
 export function photoURL(complaintId, photoId) {
@@ -16,7 +17,7 @@ export default function ShopWorkHistory({ complaintId, records, config }) {
       {records.map((record) => (
         <li key={record.id}>
           <header><strong>{shops[record.shop] || record.shop.replaceAll("_", " ")}</strong>
-            <span>{new Date(record.created_at).toLocaleString()}{record.author ? ` · ${record.author}` : ""}</span>
+            <span>{formatDateTime(record.created_at)}{record.author ? ` · ${record.author}` : ""}</span>
           </header>
           {!!record.changes.length && <dl className="shop-work-changes">{record.changes.map((change) => (
             <div key={change.key}><dt>{change.label}</dt><dd>{change.value || "Cleared"}</dd>

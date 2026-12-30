@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { qualtrackRequest } from "../api.js";
+import { newRequestId, qualtrackRequest } from "../api.js";
 import ShopWorkHistory, { photoURL, stageLabel } from "./ShopWorkHistory.jsx";
 import "./ShopWork.css";
 
@@ -97,7 +97,7 @@ function Editor({ task, config, editable }) {
     setError("");
     setNotice("");
     try {
-      requestId.current ||= crypto.randomUUID();
+      requestId.current ||= newRequestId();
       const body = new FormData();
       body.append("payload", JSON.stringify({ request_id: requestId.current, version: draft.version, task_id: task.id,
         shop: task.shop, author, changes, selected_existing: selected,

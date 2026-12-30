@@ -1,5 +1,5 @@
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.core.paths import APP_DATA_DIR, APP_DB_PATH
@@ -11,7 +11,7 @@ DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30},
 )
 
 @event.listens_for(engine, "connect")
@@ -35,3 +35,11 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def begin_write(db):
+    """Serialize read/compare/write operations before reading mutable state."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+    elif db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(715042)"))

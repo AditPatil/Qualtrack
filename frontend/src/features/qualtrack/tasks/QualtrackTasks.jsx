@@ -1,5 +1,6 @@
+import { formatDate, formatDateTime } from "../dates.js";
 import { useEffect, useState } from "react";
-import IssueCard from "../components/QualtrackIssueCard.jsx";
+import IssueCard, { IssueList } from "../components/QualtrackIssueCard.jsx";
 import VehicleHistory from "../components/VehicleHistory.jsx";
 import ShopWork from "../components/ShopWork.jsx";
 import QualtrackFilters from "../components/QualtrackFilters.jsx";
@@ -19,6 +20,7 @@ function TaskCard({ task, config, editable, onSaved, assignedOnly }) {
   return (
     <IssueCard
       title={task.model || task.part}
+      vin={task.vin}
       issueId={task.complaint_id || task.id}
       referenceType={task.complaint_id ? "Complaint" : "Task"}
       shop={editable ? null : (config.shop_labels || config.shops)[task.shop]}
@@ -27,7 +29,7 @@ function TaskCard({ task, config, editable, onSaved, assignedOnly }) {
       administrativeReason={task.administrative_reason}
       status={config.statuses[task.status] || task.status}
       text={task.defect}
-      vehicleHistory={<VehicleHistory complaintId={task.complaint_id} vin={task.vin} summary={task.vehicle_history} config={config} />}
+      vehicleHistory={<VehicleHistory compact complaintId={task.complaint_id} vin={task.vin} summary={task.vehicle_history} config={config} />}
     >
       <TaskDetails task={task} config={config} editable={editable} onSaved={onSaved} onePagerHref={onePagerHref} />
     </IssueCard>
@@ -77,7 +79,7 @@ function TaskDetails({ task, config, editable, onSaved, onePagerHref }) {
           <h3>{task.complaint_id ? "Complaint" : "Defect"}</h3>
           <p className="qualtrack-complaint-text">{task.defect}</p>
           <dl className="qualtrack-issue-facts">
-            {task.escalation_date && <div><dt>Escalation date</dt><dd>{task.escalation_date}</dd></div>}
+            {task.escalation_date && <div><dt>Escalation date</dt><dd>{formatDate(task.escalation_date)}</dd></div>}
             {task.complaint_id || task.model ? <div><dt>{task.complaint_id ? "Aggregate" : "Part"}</dt><dd>{task.part}</dd></div> : null}
             <div><dt>Assigned shop</dt><dd>{(config.shop_labels || config.shops)[task.shop]}</dd></div>
             <div><dt>Task number</dt><dd>#{task.id}</dd></div>
@@ -108,7 +110,7 @@ function TaskDetails({ task, config, editable, onSaved, onePagerHref }) {
       {error && <p role="alert">{error}</p>}
       {history && <ul>{history.map((event) => (
         <li key={event.id}>
-          {new Date(event.created_at).toLocaleString()} · {" "}
+          {formatDateTime(event.created_at)} · {" "}
           {event.from_shop && event.from_shop !== event.to_shop && (config.shop_labels || config.shops)[event.from_shop] + " → "}
           {(config.shop_labels || config.shops)[event.to_shop]} · {" "}
           {event.previous_status && event.previous_status !== event.status && config.statuses[event.previous_status] + " → "}
@@ -148,6 +150,7 @@ export default function ShopQueue({ shop, config, assignedOnly = false }) {
   return (
     <section aria-label={(config.shop_labels || config.shops)[shop] + " task queue"}>
       <QualtrackFilters config={config} views={assignedOnly ? null : taskViews} applied={filters}
+        issueCount={current?.tasks?.length}
         onApply={setFilters} onRefresh={() => setRevision((value) => value + 1)} />
 
       {message && <p role="status">{message}</p>}
@@ -155,12 +158,12 @@ export default function ShopQueue({ shop, config, assignedOnly = false }) {
       {current?.error && <p role="alert">{current.error}</p>}
       {current?.tasks?.length === 0 && <p>No {view} tasks match these filters.</p>}
       {!!current?.tasks?.length && (
-        <div className="qualtrack-issue-grid">
+        <IssueList>
           {current.tasks.map((task) => (
             <TaskCard key={task.id + "/" + task.version} task={task} config={config}
               editable={view === "assigned"} assignedOnly={assignedOnly} onSaved={showSaved} />
           ))}
-        </div>
+        </IssueList>
       )}
     </section>
   );

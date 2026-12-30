@@ -22,7 +22,6 @@ QualTrack is the complaint intake and shop-tracking service in the Quality Assis
 | Insights Dashboard | `/qualtrack/insights` | Complaint totals, workload, charts, shared filters, and complaint drill-downs. |
 | One-pager | `/qualtrack/complaints/{id}/one-pager` | Editable complaint draft, separate photo panels, and single-issue Excel and PowerPoint exports. |
 | Direct shop one-pager | `/qualtrack/shops/{shop}/complaints/{id}/one-pager` | The same one-pager with a back link to the shop queue. The page checks the complaint's current shop before showing the draft. |
-| Inspection register | `/qualtrack/quality/inspections` | The separate inspection draft, approval, and workday export workflow. |
 
 Navigation within QualTrack keeps the layout and floating chat mounted. Back and Forward work within that visit. Edits in the inspection and one-pager forms trigger a confirmation when leaving with unsaved work. The old `/qualtrack/tasks?shop={shop}` path still opens the corresponding Quality view.
 
@@ -63,7 +62,7 @@ Uploading an updated tracker adds new issues and keeps older issues that are abs
 
 **Quality** offers **All complaints**, **Assigned**, and **No matching shop**. Complaint cards show the model, issue number, priority or tracker reason, VOC preview, and current shop and status when available. **Show more** expands long VOC text. **Excel row details** shows the archived worksheet, row number, source fields, and workbook download when available. Lists and import review use pages of 25 records.
 
-**Export Excel** in Quality exports the entire selected complaint view as a single workbook, including rows beyond the current page. The workbook contains the imported tracker columns and QualTrack metadata for complaint ID, shop, priority, live status, and source. It is a complaint register export. Per-complaint one-pagers have their own export buttons.
+**Export Excel** in Quality exports the entire selected complaint view as a single workbook, including rows beyond the current page. The workbook contains the original tracker columns and QualTrack metadata for complaint ID, shop, priority, live status, source, and canonical master labels. It is a complaint register export. Per-complaint one-pagers have their own export buttons.
 
 ## Shops, priorities, and task status
 
@@ -83,7 +82,7 @@ The complaint list and shop queues rank priorities in this order:
 1. **Early KMS Failure** from recognizable early-failure or early-mileage reasons.
 2. **Repeat Complaint** from repeat, repeated, or repetitive reasons.
 3. **Safety Issue** from safety reasons.
-4. **Other reasons** in Insights. The complaint and queue cards retain the original **Administrative Reason** where available.
+4. **Other reasons** in Insights. The complaint and queue cards display the canonical **Administrative Reason**. Original tracker values remain in the additional complaint details and original workbook.
 
 When reason text matches more than one rule, the classifier checks safety first, then early failure, then repeat. The display order above applies after classification. The priority is derived from Excel and displayed on the card. Editing an Administrative Reason in the one-pager affects that report's text. A source complaint update through Excel can refresh the derived task priority.
 
@@ -107,7 +106,7 @@ A missing value appears as **Pending** in the editor and as a blank field in the
 
 ### What gets saved
 
-**Save draft** writes only one-pager field overrides to a draft record in `quality_assistant.db`. It leaves imported values, source rows, shop assignment, and task status intact. Later workbook updates can refresh the defaults for fields without saved overrides. Concurrent draft saves are protected by a version check.
+**Save draft** writes only one-pager field overrides to a draft record in `qualtrack.db`. It leaves imported values, source rows, shop assignment, and task status intact. Later workbook updates can refresh the defaults for fields without saved overrides. Concurrent draft saves are protected by a version check.
 
 **Complaint Photos** and **Plant Action Photos** each accept up to four photos. JPEG, PNG, and WebP uploads must be at most **10 MiB** and **24 megapixels** per photo. The backend fixes image orientation, fits the image within **1,600 × 1,600 pixels**, and stores a JPEG in the database. Photos save as soon as the upload finishes, independently of text edits. Use **Remove** to delete an attached photo from the draft evidence.
 
@@ -134,9 +133,9 @@ Filter by escalation date range, shop, priority, or status. Date boundaries are 
 
 ## Ask QualTrack
 
-Entering QualTrack starts Qwen. **Ask QualTrack** is open on the landing page and available as a floating panel on subpages. Minimizing the panel keeps the chat available. The transcript and draft question persist across pages in the current QualTrack visit. A fresh visit starts an empty transcript.
+Entering QualTrack starts Qwen. **Ask QualTrack** is open on the landing page and available as a floating panel on subpages. Minimizing the panel keeps the chat available. The transcript and draft question persist across pages in the current QualTrack visit. Use Clear chat to reset the conversation and draft in the current scope, or start a fresh visit for an empty transcript. Sending a question scrolls to the newest message and returns focus to the question field after the response.
 
-In Insights, chat uses the current dashboard filters. On a direct shop page, chat is restricted to that shop and shows only conversation turns in that shop's scope. In Quality, you can ask across shops. A conflicting question returns a message about the active filter. Answers show a quality summary, issue counts, key observations, recorded action examples, and applied scope. Expand supporting complaints to open individual records. Download Excel exports the six-column complaint list in the required reporting format. Download Detailed Analysis includes the full complaint snapshot and source references. Direct shop exports contain only the matching records within that shop.
+In Insights, chat uses the current dashboard filters. On a direct shop page, chat is restricted to that shop and shows only conversation turns in that shop's scope. In Quality, you can ask across shops. A conflicting question returns a message about the active filter. Answers show a quality summary, applied scope, and complaint statistics. When matching complaints are available, the paginated six-column table and Excel download buttons appear directly below the summary. Expand supporting complaints to open individual records. Download Detailed Analysis includes the full complaint snapshot, observations, recorded action examples and source references. Direct shop exports contain only the matching records within that shop.
 
 Examples:
 
@@ -155,57 +154,38 @@ Examples:
 3. For similarity search, QualTrack filters candidate complaints using the database, then combines keyword matches and CPU embeddings over VOC, tracker reason, aggregate, and available action notes. It caches embeddings by complaint ID, with a signature tied to the text and embedding model. A new scope or changed row can trigger additional embedding work.
 4. QualTrack assigns one reported symptom category per complaint using symptom rules and Qwen-assisted classification. Classification results are cached against complaint text. Unclear symptoms remain unclassified. A first analysis of a large set can take longer as categories are prepared. All matching complaint records contribute to the calculated totals and breakdowns. Similarity searches report the number of likely matches; if semantic search fails, the chat reports that results use keyword matching.
 5. For a single month, the backend compares the previous calendar month when data coverage and dashboard scope permit it. Partial months are compared using equivalent elapsed dates. The backend writes statistical claims from calculated values and Qwen selects relevant insights and summarizes documented dealer observations and plant actions. Action examples are a sample of the recorded notes.
-6. Download Excel saves one Complaints worksheet with Sr.no, Plant, Model, Vin, Prod. Batch and KMs in that order. Download Detailed Analysis saves the answer snapshot with Summary, Issue Analysis, Breakdowns, Issue Trends, and Complaints worksheets, plus a Previous Period worksheet when a monthly comparison is available. The detailed workbook preserves complete VOC and original tracker fields for the matching records.
+6. Download Excel saves one Complaints worksheet with Sr.no, Plant, Model, Vin, Prod. Batch and KMs in that order. Download Detailed Analysis saves the answer snapshot with Summary, Issue Analysis, Breakdowns, Issue Trends, and Complaints worksheets, plus a Previous Period worksheet when a monthly comparison is available. The six-column complaint worksheet uses canonical model and plant labels when available. The detailed workbook preserves complete VOC and original tracker fields for the matching records.
 
-The answer tools are read-only. They use the imported complaint and task information, including original action notes. One-pager overrides and one-pager photos are report data and are outside the chat retrieval index.
+The answer tools are read-only. They use the imported complaint and task information, including current investigation actions. One-pager overrides and one-pager photos are report data and are outside the chat retrieval index.
 
 ### Model loading and shutdown
 
-- Entering QualTrack starts its own `Qwen3.5-9B-Q4_K_M.gguf` llama-server process and Python worker. The text embedding model loads on CPU when similarity search first needs it.
-- The backend runs one local model stack at a time. Opening Defecto stops the QualTrack chat runtime. An AI inspection action can temporarily borrow the Defecto runtime while keeping the QualTrack visit.
+- Start llama.cpp independently with `models/Llama/vision.ini` and `--models-max 1`. The backend connects to its HTTP API and starts Python workers as needed. The text embedding model loads on CPU when similarity search first needs it.
+- The llama.cpp router loads `qualtrack-qwen` for chat and `vlm2` for attachment vision on demand, switching between the two models. The backend serializes its inference operations.
 - The chat sends a heartbeat while open or minimized. Leaving QualTrack for the portal releases the session. Lost heartbeats expire after **30 seconds**. When a model operation is active, the backend allows up to **six seconds** of grace before stopping the processes.
-- On Windows, the backend owns the managed llama-server, its model subprocesses, and the Python worker through a Windows job. Backend shutdown closes the job. An externally managed Defecto llama-server follows its own lifecycle.
-
-## Inspection register
-
-From Quality, open **Inspection register**. Select a workday to see approved inspections, open a draft, or start a new inspection. The inspection workflow can use a description, a photo, and available vehicle views or a position marker. An AI draft or recording transcription temporarily uses Defecto's models. Approval saves the final register record, and the register's Excel export covers approved inspections for the selected workday.
-
-The register uses its own `inspections` table and image endpoints. Complaint one-pager photos belong to the complaint. Uploading a tracker does not create an inspection record. See [Inspection workflow](INSPECTION_WORKFLOW.md).
+- On Windows, the backend owns its Python workers through a Windows job. llama.cpp and its models follow their own lifecycle, controlled from the llama.cpp terminal.
 
 ## Database and file storage
 
-The application SQLite database is `backend/data/app_db/quality_assistant.db`. It is the source for the complaint queue, dashboard, drafts, and exports.
+QualTrack stores complaints, vehicles, tasks, evidence, report drafts and original Excel revisions in `data/qualtrack.db`. Alembic creates the versioned schema and upgrades it on startup. The [database reference](DATABASE_SCHEMA.md) describes each table and its relationships.
 
-| Table | Purpose |
-| --- | --- |
-| `qualtrack_workbooks` | Original workbook bytes, unique SHA-256 hash, initial filename, and upload timestamp |
-| `qualtrack_import_runs` | Workbook ID, upload filename, parser version, processing status, timestamps, outcome counts, errors, and any reused run |
-| `qualtrack_complaint_source_rows` | Import ID, worksheet and row number, raw cell values, fingerprint, import outcome, review candidates, and linked complaint |
-| `qualtrack_imported_complaints` | Current imported complaint details, source labels, raw worksheet fields, derived priority, typed date, mileage, vehicle age, VIN, external ID, and optional task link |
-| `qualtrack_shop_tasks` | Assigned shop, original shop, status, priority, issue details, version, optional inspection link, and work timestamps |
-| `qualtrack_shop_events` | Task creation, status transitions, and retained historical shop changes |
-| `qualtrack_one_pagers` | One draft per complaint, saved field overrides, version, and update timestamp |
-| `qualtrack_one_pager_photos` | Complaint or plant-action photo category, name, dimensions, and JPEG bytes tied to a complaint |
-| `inspections` | Shared inspection register records, photos, vehicle position, workday, and approval status |
+The dashboard reads the current tracker classifications. Shop submissions store separate findings and an audit history of the changed values. Tracker updates refresh the source observations. Shop-authored findings take precedence in the investigation, and report overrides apply to the one-pager.
 
-The complaint ID is the link between imported rows, its task, the one-pager, and its photos. A task has its own ID. Imports can retain many source revisions for one complaint. The one-pager stores a single current set of overrides and a version, while the task's history records task events.
-
-`data/qualtrack_vectors.db` is a separate SQLite embedding cache. Its `complaint_embeddings` table holds a complaint ID, embedding signature, and vector bytes. The cache can be rebuilt from the imported complaint text and local embedding weights. Defecto uses its own `data/milvus.db`, independently of the QualTrack index.
-
-FastAPI initializes the schema when the backend starts. Startup creates missing tables, upgrades older complaint columns, and can migrate older shop task history. When QualTrack is enabled, startup also synchronizes imported priorities and routes previously unassigned complaints with a supported car line.
+Chat caches embeddings and symptom labels in `data/qualtrack_vectors.db`. Temporary chat documents and their embeddings have dedicated stores.
 
 ## Configuration and operations
 
-Use `launcher.local.cmd` to set paths for the local installation. Restart the backend after changing environment variables.
+See [README.md](README.md) for the three standalone startup commands. The optional combined launcher reads `launcher.local.cmd` for local executable and preset paths. Restart the relevant component after changing its configuration.
 
 | Setting | What it controls |
 | --- | --- |
-| `LLM_DIR` | Folder containing `llama-server.exe` for managed local inference |
-| `MODEL_PRESET` | Defecto's llama-server model preset |
-| `QA_QUALTRACK_MODEL_PATH` | QualTrack's GGUF. Defaults to `models/Llama/Qwen3.5-9B-Q4_K_M.gguf` and is served as `qualtrack-qwen`. |
+| `LLM_DIR` | Folder containing `llama-server.exe` for the optional combined launcher |
+| `MODEL_PRESET` | llama.cpp router preset used by the optional combined launcher |
+| `QA_QUALTRACK_MODEL_ALIAS` | Chat model alias, defaults to `qualtrack-qwen`. |
 | `QA_QUALTRACK_EMBEDDING_PATH` | Optional QualTrack-specific local embedding model directory. Fallback order is `QA_BGE_MODEL_PATH`, then `models/bge-m3`. |
-| `QA_QUALTRACK_TASKS_ENABLED` | Defaults to enabled. Set to `0` to disable QualTrack queues, complaint import/export, insights, one-pagers, and chat. The inspection register remains available and saved data is retained. |
-| `QA_DEFECTO_EXTERNAL_LLM` and `QA_LLM_BASE_URL` | Optional external Defecto llama-server and endpoint. Its lifecycle is managed outside this app. |
+| `QA_QUALTRACK_TASKS_ENABLED` | Defaults to enabled. Set to `0` to disable QualTrack queues, complaint import/export, insights, one-pagers, and chat. Saved data is retained. |
+| `QA_LLM_BASE_URL` | External llama.cpp API endpoint, defaults to `http://127.0.0.1:8082/v1`. |
+| `QA_LLM_MODEL` | Attachment vision model alias, defaults to `vlm2`. |
 | `QA_TLS_CERT_PATH` and `QA_TLS_KEY_PATH` | TLS certificate and key for the frontend. See the [README](README.md) for LAN access. |
 
 QualTrack's direct shop scope is part of navigation and chat filtering. This local workflow has no role-based shop login. Use the backend's access controls and deployment boundary as the relevant distinction if access permissions are added later.
@@ -221,10 +201,10 @@ QualTrack's direct shop scope is part of navigation and chat filtering. This loc
 | The one-pager export option is unavailable | Finish the photo operation and save any edited fields. A draft conflict requires reloading the newer version. |
 | A report is missing an uploaded photo | Wait for the preview and confirm the chosen evidence section. Generate a new export after the upload succeeds. Existing downloads are snapshots. |
 | An Insights count differs from the overall total | Check the date range, shop, priority, and live status filters. Complaints with a missing escalation date are excluded by date filters. The landing preview is a limited date window. |
-| The chat does not start | Confirm `LLM_DIR` and the Qwen GGUF path, and check whether the backend reports a model startup error. **Reconnect** creates a fresh session. A cold start can take time. |
+| The chat does not start | Check the llama.cpp terminal, `/v1/models` on port 8082, and the backend's `/api/model-runtime` endpoint. **Reconnect** creates a fresh session. A cold start can take time. |
 | Chat only finds keyword matches | Confirm the local embedding model directory. The panel reports when semantic search is unavailable. |
-| GPU memory stays in use after leaving | Check the managed runtime status and whether other GPU processes or an externally launched llama-server are still running. If the frontend stops while the backend is running, wait for the chat lease and active-operation grace period. |
-| QualTrack reports an unavailable complaint API | Check that the frontend is proxying to the current FastAPI backend on port 8000. Verify `/api/health` and `/api/qualtrack/config`. |
+| GPU memory stays in use after leaving | llama.cpp retains the last loaded model. Stop the standalone server to release its GPU memory. |
+| QualTrack reports an unavailable complaint API | Check that the frontend is proxying to the current FastAPI backend on port 8001. Verify `/api/health` and `/api/qualtrack/config`. |
 
 ## Developer reference
 
@@ -244,7 +224,7 @@ Unless otherwise shown, the routes below start with `/api/qualtrack`. The runnin
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /config` | Feature flag, shop names, legacy queues, priorities, and statuses |
+| `GET /config` | Feature flag, shop names, priorities, and statuses |
 | `POST /complaints/import` | Upload a workbook with multipart field `file` |
 | `GET /complaints` | List complaints by view and filters, with pagination |
 | `GET /complaints/imports` | Recent import history and outcome counts |
@@ -268,8 +248,7 @@ Unless otherwise shown, the routes below start with `/api/qualtrack`. The runnin
 | `POST /chat/sessions/{token}/end` | End the chat lease |
 | `POST /chat` | Ask a question with an active session, current filters, and optional short history |
 | `GET /api/model-runtime?service=qualtrack` | Inspect the QualTrack runtime state |
-| `GET /api/health` | Check the backend. Its `model_loaded` field describes Defecto's runtime. |
-| `GET /api/inspections` | Load the shared inspection register for a workday |
+| `GET /api/health` | Check the backend independently of llama.cpp. |
 
 ### Verification checklist
 

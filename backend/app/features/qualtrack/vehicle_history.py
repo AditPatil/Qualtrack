@@ -2,19 +2,12 @@ from collections import Counter, defaultdict
 from datetime import timezone
 
 from sqlalchemy import select
+from app.database.models import Shop as ShopRecord
+from sqlalchemy.orm import lazyload, selectinload
 
-from app.features.qualtrack.intake.parser import FAILURE_MODE_HEADERS, complaint_values, normalized, typed_fields
-from app.features.qualtrack.models import ImportedComplaint, QualityTask, TaskEvent, ComplaintSourceRow, ComplaintImport, ComplaintOnePager
+from app.features.qualtrack.intake.parser import complaint_values, normalized, typed_fields
+from app.features.qualtrack.models import Complaint, QualityTask, TaskEvent, ComplaintSourceRow, ComplaintImport, ComplaintOnePager, Vehicle, complaint_query
 from app.features.qualtrack.one_pager.work import work_history
-
-
-def recorded_fields(complaint):
-    return {normalized(key): value for key, value in complaint.fields.items() if value and not value.startswith("#")}
-
-
-def failure_mode(fields):
-    return next((fields[key] for key in FAILURE_MODE_HEADERS if fields.get(key) and
-                 normalized(fields[key]) not in {"", "na", "n a", "unknown", "not recorded", "tbd", "0"}), None)
 
 
 def mode_key(complaint, label):
@@ -28,7 +21,7 @@ def effective_mode(complaint, overrides):
     if overrides is not None and "failure_mode" in overrides:
         value = overrides["failure_mode"].strip()
         return value if value and normalized(value) not in {"", "na", "n a", "unknown", "not recorded", "tbd", "0"} else None
-    return failure_mode(recorded_fields(complaint))
+    return complaint.finding("failure_mode")
 
 
 def summary(rows):
@@ -47,21 +40,20 @@ def vehicle_summaries(db, vins):
     groups = defaultdict(list)
     vins = sorted({vin for vin in vins if vin})
     for offset in range(0, len(vins), 400):
-        rows = db.execute(select(ImportedComplaint, QualityTask.status, ComplaintOnePager.overrides)
-                          .outerjoin(QualityTask, ImportedComplaint.task_id == QualityTask.id)
-                          .outerjoin(ComplaintOnePager, ComplaintOnePager.complaint_id == ImportedComplaint.id)
-                          .where(ImportedComplaint.vin.in_(vins[offset:offset + 400])))
+        rows = db.execute(complaint_query(Complaint, QualityTask.status, ComplaintOnePager.overrides)
+                          .outerjoin(ComplaintOnePager, ComplaintOnePager.complaint_id == Complaint.id)
+                          .options(lazyload(Complaint.source), lazyload(Complaint.tracker), lazyload(Complaint.dealership))
+                          .where(Vehicle.vin.in_(vins[offset:offset + 400])))
         for complaint, status, overrides in rows:
             groups[complaint.vin].append((complaint, status, overrides))
     return {vin: summary(rows) for vin, rows in groups.items()}
 
 
 def vehicle_history(db, vin):
-    rows = list(db.execute(select(ImportedComplaint, QualityTask.status, QualityTask.shop, ComplaintOnePager.overrides)
-                           .outerjoin(QualityTask, ImportedComplaint.task_id == QualityTask.id)
-                           .outerjoin(ComplaintOnePager, ComplaintOnePager.complaint_id == ImportedComplaint.id)
-                           .where(ImportedComplaint.vin == vin)
-                           .order_by(ImportedComplaint.escalated_on.is_(None), ImportedComplaint.escalated_on, ImportedComplaint.id)))
+    rows = list(db.execute(complaint_query(Complaint, QualityTask.status, ShopRecord.code, ComplaintOnePager.overrides)
+                           .outerjoin(ComplaintOnePager, ComplaintOnePager.complaint_id == Complaint.id)
+                           .where(Vehicle.vin == vin)
+                           .order_by(Complaint.escalated_on.is_(None), Complaint.escalated_on, Complaint.id)))
     task_ids = [item.task_id for item, _, _, _ in rows if item.task_id]
     events = defaultdict(list)
     if task_ids:
@@ -72,7 +64,7 @@ def vehicle_history(db, vin):
     ids = {item.id for item, _, _, _ in rows}
     shop_work = work_history(db, ids)
     pending = []
-    for row, filename in db.execute(select(ComplaintSourceRow, ComplaintImport.filename)
+    for row, filename in db.execute(select(ComplaintSourceRow, ComplaintImport.filename).options(selectinload(ComplaintSourceRow.candidates))
                                     .join(ComplaintImport, ComplaintSourceRow.run_id == ComplaintImport.id)
                                     .where(ComplaintSourceRow.outcome == "review")):
         if ids.intersection(row.candidate_ids) or typed_fields(row.fields)["vin"] == vin:
@@ -83,7 +75,6 @@ def vehicle_history(db, vin):
     duplicate_counts = Counter((item.escalated_on, normalized(item.complaint)) for item, _, _, _ in rows if item.escalated_on)
     complaints = []
     for item, status, shop, overrides in rows:
-        fields = recorded_fields(item)
         label = effective_mode(item, overrides)
         key = mode_key(item, label)
         recurrence = ("unknown" if not key or not item.escalated_on else "first" if key not in seen
@@ -91,25 +82,21 @@ def vehicle_history(db, vin):
         if key and item.escalated_on:
             seen.setdefault(key, item.escalated_on)
         actions = []
-        for title, keys, date_keys in (
-            ("Vehicle action", ("action taken on veh", "action taken on vehicle", "action taken"), ()),
-            ("Plant action", ("plant action", "plant actions"), ()),
-            ("Root cause", ("root cause",), ()),
-            ("ICA", ("ica",), ("ica date",)), ("PCA", ("pca",), ("pca date",)),
-            ("Plant / RRT response", (), ("plant rrt response date",)),
-            ("Vehicle reported", (), ("vehicle reported date",)),
-            ("Vehicle delivery", (), ("car delivery date",)),
-            ("RRT closure", (), ("rrt closure date",)),
+        for title, key, date_key in (
+            ("Vehicle action", "vehicle_action", None), ("Plant action", "plant_action", None),
+            ("Root cause", "root_cause", None), ("ICA", "ica", "ica_date"), ("PCA", "pca", "pca_date"),
+            ("Plant / RRT response", None, "plant_response"), ("Vehicle reported", None, "vehicle_reported"),
+            ("Vehicle delivery", None, "delivered"), ("RRT closure", None, "closed"),
         ):
-            value = next((fields[k] for k in keys if fields.get(k)), None)
-            on = next((fields[k] for k in date_keys if fields.get(k)), None)
+            value = item.finding(key) if key else None
+            on = item.finding(date_key) if date_key else None
             if value or on:
                 actions.append({"label": title, "text": value, "date": on})
         complaints.append({"id": item.id, "date": item.escalated_on, "raw_date": item.escalation_date,
                            "model": item.model, "aggregate": item.aggregate, "voc": item.complaint,
                            "failure_mode": label, "recurrence": recurrence, "status": status, "shop": shop,
                            "possible_duplicate": duplicate_counts[item.escalated_on, normalized(item.complaint)] > 1,
-                           "raybg": fields.get("raybg"), "actions": actions, "events": events[item.task_id], "shop_work": shop_work[item.id],
+                           "raybg": item.classification.raybg, "actions": actions, "events": events[item.task_id], "shop_work": shop_work[item.id],
                            "mileage_km": item.mileage_km, "source_file": item.source_file, "source_row": item.source_row})
     return {"vin": vin, "summary": summary([(item, status, overrides) for item, status, _, overrides in rows]),
             "complaints": complaints, "pending_review": pending}

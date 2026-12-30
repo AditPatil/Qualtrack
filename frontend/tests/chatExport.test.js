@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as XLSX from "xlsx";
-import { buildChatComplaintWorkbook, buildChatWorkbook } from "../src/features/qualtrack/chat/chatExport.js";
+import { buildChatComplaintWorkbook, buildChatWorkbook, chatComplaintColumns, chatComplaintRows } from "../src/features/qualtrack/chat/chatExport.js";
 
 function readWorkbook(workbook) {
   return XLSX.read(XLSX.write(workbook, { bookType: "xlsx", type: "buffer" }), { type: "buffer" });
@@ -11,8 +11,8 @@ test("complaint download uses the required six columns and matching records", as
   const result = {
     complaints: [
       {
-        fields: { Plant: "Plant A", Model: "Nexon", VIN: "000123456789ABCDE", "Prod Batch": "000725", KMS: "1,250" },
-        model: "Nexon", vin: null, mileage_km: 1250,
+        fields: { Plant: "PLANT A", Model: "NEXON", VIN: "000123456789ABCDE", "Prod Batch": "000725", KMS: "1,250" },
+        plant: "Plant A", model: "Nexon", vin: null, mileage_km: 1250,
       },
       {
         fields: { " PLANT ": "Plant B", "Prod. Batch": "01/2026", KMS: "0" },
@@ -37,6 +37,7 @@ test("complaint download uses the required six columns and matching records", as
   assert.equal(sheet.D2.t, "s");
   assert.equal(sheet.E2.t, "s");
   assert.equal(sheet.F2.t, "n");
+  assert.deepEqual(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }), [chatComplaintColumns, ...chatComplaintRows(result.complaints)]);
 });
 
 test("detailed analysis still includes the original complaint and analysis sheets", async () => {

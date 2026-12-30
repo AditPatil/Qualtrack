@@ -11,11 +11,12 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.database import models
-from app.database.session import Base, enable_sqlite_foreign_keys, get_db
-from app.features.qualtrack.complaints import route_complaints
+from app.database.migrations import initialize_database
+from app.database.session import enable_sqlite_foreign_keys, get_db
+from app.features.qualtrack.tasks import route_complaints
 from app.features.qualtrack.intake.parser import complaint_values
-from app.features.qualtrack.models import ImportedComplaint
+from app.features.qualtrack.models import Complaint, ComplaintSourceRow
+from app.features.qualtrack.intake.records import apply_snapshot, accept_source
 from app.main import create_app
 
 
@@ -23,15 +24,13 @@ class ShopWorkTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         event.listen(self.engine, "connect", enable_sqlite_foreign_keys)
-        Base.metadata.create_all(self.engine)
+        initialize_database(self.engine)
         with Session(self.engine) as db:
             fields = {"Car line": "Nexon", "Model": "Nexon", "VIN": "MAT00000000000001", "VOC": "Battery issue",
                       "Aggregate": "Battery", "Administrative Reason": "Repeat complaint", "Escalation date": "2026-04-02",
                       "Plant Action": "Initial action", "VOC/Failure Mode": "Battery discharge"}
-            complaint = ImportedComplaint(fingerprint="test", source_file="test.xlsx", source_sheet="Sheet", source_row=2,
-                                          **complaint_values(fields))
-            db.add(complaint)
-            db.flush()
+            complaint = apply_snapshot(db, Complaint(), complaint_values(fields))
+            accept_source(db, complaint, ComplaintSourceRow(fields=fields, outcome="manual", fingerprint="test"))
             route_complaints(db)
             self.complaint_id, self.task_id = complaint.id, complaint.task_id
             db.commit()

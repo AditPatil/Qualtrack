@@ -1,5 +1,6 @@
 import os
 
+from app.core.llm import VISION_MODEL
 from app.shared.vision.client import create_completion, image_data_url
 
 INSTRUCTIONS = (
@@ -19,7 +20,7 @@ def ask_image(base_url, image, media_type, question, history, model_name=None):
         ],
     }]
     response = create_completion(base_url, {
-        "model": model_name or os.getenv("QA_LLM_MODEL", "vlm2"),
+        "model": model_name or VISION_MODEL,
         "messages": messages,
         "temperature": 0.1,
         "max_tokens": 800,

@@ -7,21 +7,17 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, or_, select
 
 from app.database.session import SessionLocal
-from app.features.qualtrack.tasks import LEGACY_SHOPS, PRIORITIES, SHOPS, STATUSES
+from app.database.models import CarLine, Shop as ShopRecord
+from app.database.master_rules_v1 import canonical_label
+from app.features.qualtrack.tasks import PRIORITIES, STATUSES, shop_names
 from app.features.qualtrack.chat.worker import complete
 from app.features.qualtrack.chat.analysis import classify_with_model, previous_period, report, selected_period
 from app.features.qualtrack.filters import FilterText
 from app.features.qualtrack.insights import AGGREGATE, MONTH, InsightFilters, insight_conditions
-from app.features.qualtrack.intake.parser import normalized
-from app.features.qualtrack.models import ComplaintImport, ComplaintSourceRow, ImportedComplaint, QualityTask
+from app.features.qualtrack.models import MODEL, Complaint, QualityTask, Reason, Vehicle, complaint_query
 
-SHOP_NAMES = SHOPS | LEGACY_SHOPS | {"unassigned": "No matching shop"}
 PRIORITY_NAMES = PRIORITIES | {"other": "Other reasons"}
 STATUS_NAMES = STATUSES | {"unassigned": "No matching shop"}
-ACTIONS = {"plant action", "action taken", "action taken on veh", "action taken on vehicle",
-           "dealer observation", "dealer observations", "operation call feedback", "dealer action"}
-
-
 class ChatFilters(InsightFilters):
     model: FilterText | None = None
     models: list[FilterText] = Field(default_factory=list, max_length=10)
@@ -37,6 +33,17 @@ class ChatPlan(BaseModel):
     filters: ChatFilters = Field(default_factory=ChatFilters)
     group: Literal["shop", "priority", "status", "aggregate", "month", "model", "issue"] | None = None
     terms: str = Field(default="", max_length=400)
+    show_complaints: bool | None = None
+
+
+def show_complaint_table(plan, question):
+    if plan.show_complaints is not None:
+        return plan.show_complaints
+    if plan.action == "list":
+        return True
+    if plan.action == "search":
+        return not bool(re.search(r"\b(?:how many|count|total|compare|trend|most common|actions?|fixes|summari[sz]e)\b", question, re.I))
+    return False
 
 
 def normalize_vehicle_scope(plan, question, models):
@@ -71,65 +78,61 @@ def merge_scope(dashboard, requested):
 def filtered_query(columns, filters):
     conditions = insight_conditions(filters.model_copy(update={"aggregate": None}))
     if filters.aggregate is not None:
-        conditions.append(func.lower(AGGREGATE) == filters.aggregate.strip().lower())
+        conditions.append(func.lower(AGGREGATE) == canonical_label("aggregates", filters.aggregate).lower())
     models = [filters.model] if filters.model else filters.models
     if models:
-        conditions.append(or_(*(func.lower(func.trim(ImportedComplaint.model)) == name.casefold() for name in models)))
+        conditions.append(or_(*(func.lower(func.trim(MODEL)) == canonical_label("vehicle_models", name).casefold() for name in models)))
     if filters.car_line:
-        conditions.append(ImportedComplaint.car_line.icontains(filters.car_line, autoescape=True))
+        conditions.append(CarLine.name.icontains(canonical_label("car_lines", filters.car_line), autoescape=True))
     for value, condition in (
-        (filters.vin, ImportedComplaint.vin == filters.vin),
-        (filters.complaint_id, ImportedComplaint.id == filters.complaint_id),
-        (filters.max_kms, ImportedComplaint.mileage_km <= filters.max_kms) if filters.max_kms is not None else (None, None),
-        (filters.min_kms, ImportedComplaint.mileage_km >= filters.min_kms) if filters.min_kms is not None else (None, None),
+        (filters.vin, Vehicle.vin == filters.vin),
+        (filters.complaint_id, Complaint.id == filters.complaint_id),
+        (filters.max_kms, Complaint.mileage_km <= filters.max_kms) if filters.max_kms is not None else (None, None),
+        (filters.min_kms, Complaint.mileage_km >= filters.min_kms) if filters.min_kms is not None else (None, None),
     ):
         if value is not None:
             conditions.append(condition)
-    return (select(*columns).select_from(ImportedComplaint)
-            .outerjoin(QualityTask, ImportedComplaint.task_id == QualityTask.id).where(*conditions))
+    return complaint_query(*columns).where(*conditions)
 
 
 def complaint_records(db, filters, limit=None):
-    source_id = (select(func.max(ComplaintSourceRow.id))
-                 .where(ComplaintSourceRow.complaint_id == ImportedComplaint.id,
-                        ComplaintSourceRow.fingerprint == ImportedComplaint.fingerprint)
-                 .correlate(ImportedComplaint).scalar_subquery())
-    statement = (filtered_query([ImportedComplaint, QualityTask.shop, QualityTask.status,
-                                 ComplaintImport.workbook_id, ComplaintImport.filename,
-                                 ComplaintSourceRow.sheet, ComplaintSourceRow.row_number], filters)
-                 .outerjoin(ComplaintSourceRow, ComplaintSourceRow.id == source_id)
-                 .outerjoin(ComplaintImport, ComplaintImport.id == ComplaintSourceRow.run_id)
-                 .order_by(ImportedComplaint.escalated_on.desc(), ImportedComplaint.id.desc()))
+    statement = filtered_query([Complaint, ShopRecord.code, QualityTask.status], filters).order_by(
+        Complaint.escalated_on.desc().nulls_last(), Complaint.id.desc())
     if limit is not None:
         statement = statement.limit(limit)
+    shops = shop_names(db)
     records = []
-    for issue, shop, status, workbook, filename, sheet, row in db.execute(statement):
-        notes = {key: value for key, value in issue.fields.items() if normalized(key) in ACTIONS and value}
+    for issue, shop, status in db.execute(statement):
+        notes = {key.replace("_", " ").title(): value for key in (
+            "plant_action", "vehicle_action", "dealer_observations", "operation_feedback", "dealer_action",
+            "root_cause", "ica", "pca", "planned_action",
+        ) if (value := issue.finding(key))}
         records.append({
             "id": issue.id, "voc": issue.complaint, "actions": notes,
-            "model": issue.model, "car_line": issue.car_line, "vin": issue.vin,
+            "model": issue.model, "car_line": issue.car_line or "", "vin": issue.vin,
+            "plant": issue.vehicle.plant.name if issue.vehicle.plant else None,
             "priority_key": issue.excel_priority, "status_key": status,
             "month": issue.escalated_on.strftime("%Y-%m") if issue.escalated_on else None,
             "external_id": issue.external_id, "vehicle_age_days": issue.vehicle_age_days,
             "fields": issue.fields,
-            "shop": SHOP_NAMES.get(shop or "unassigned"), "status": STATUS_NAMES.get(status or "unassigned"),
-            "priority": PRIORITY_NAMES.get(issue.excel_priority or "other"), "reason": issue.reason,
-            "aggregate": issue.aggregate, "date": issue.escalation_date, "mileage_km": issue.mileage_km,
-            "workbook_id": workbook, "source_file": filename or issue.source_file,
-            "source_sheet": sheet or issue.source_sheet, "source_row": row or issue.source_row,
-            "search_text": " ".join([issue.complaint, issue.aggregate, issue.reason, *notes.values()])[:1300],
+            "shop": shops.get(shop, "No matching shop"), "status": STATUS_NAMES.get(status or "unassigned"),
+            "priority": PRIORITY_NAMES.get(issue.excel_priority or "other"), "reason": issue.reason or "",
+            "aggregate": issue.aggregate or "", "date": issue.escalation_date, "mileage_km": issue.mileage_km,
+            "workbook_id": issue.source.run.workbook_id if issue.source.run else None, "source_file": issue.source_file,
+            "source_sheet": issue.source_sheet, "source_row": issue.source_row,
+            "search_text": " ".join([issue.complaint, issue.aggregate or "", issue.reason or "", *notes.values()])[:1300],
         })
     return records
 
 
 def breakdown(db, filters, group):
     column, labels, missing = {
-        "shop": (QualityTask.shop, SHOP_NAMES, "unassigned"),
-        "priority": (ImportedComplaint.excel_priority, PRIORITY_NAMES, "other"),
+        "shop": (ShopRecord.code, shop_names(db) | {"unassigned": "No matching shop"}, "unassigned"),
+        "priority": (Reason.priority, PRIORITY_NAMES, "other"),
         "status": (QualityTask.status, STATUS_NAMES, "unassigned"),
         "aggregate": (AGGREGATE, {}, "Unknown"),
         "month": (MONTH, {}, "Missing date"),
-        "model": (ImportedComplaint.model, {}, "Unknown"),
+        "model": (MODEL, {}, "Unknown"),
     }[group]
     count = func.count()
     order = column if group == "month" else count.desc()
@@ -184,17 +187,21 @@ class AskQualtrack:
         self.base_url = base_url
         self.index = index
 
-    def plan(self, question, history, dashboard, coverage, models=()):
+    def plan(self, question, history, dashboard, coverage, models=(), shops=None):
         prompt = (
             "You plan read-only queries over QualTrack vehicle complaint records. Return one JSON object. "
             'Keys: action (count, breakdown, list, summarize, search or clarify), filters (object), '
-            'group (shop, priority, status, aggregate, month, model or issue, only for breakdown), terms (only for semantic search). '
-            'Put action, group and terms at the top level, e.g. {"action":"breakdown","filters":{"model":"Nexon"},"group":"issue"}. '
+            'group (shop, priority, status, aggregate, month, model or issue, only for breakdown), terms (only for semantic search), '
+            'show_complaints (boolean). Put action, group, terms and show_complaints at the top level. '
+            'Example: {"action":"breakdown","filters":{"model":"Nexon"},"group":"issue","show_complaints":false}. '
             "Use count for a simple total, breakdown for rankings or comparisons (model for vehicle comparisons, issue for recurring symptoms), "
             "list for explicitly filtered records, summarize for quality overviews, trends and plant actions. "
-            "Use search for a specific symptom described in prose; terms must contain only the symptom, without dates or vehicle names. "
+            "Use search for a specific symptom described in prose, including counts about a specific symptom; terms must contain only the symptom, without dates or vehicle names. "
+            "Set show_complaints true for requests to list, review or export individual complaint rows, or a specific symptom lookup such as 'oil leak issues in Nexon April to June'. "
+            "Set it false for totals, rankings, trends, model comparisons, quality summaries, single-complaint questions and action questions unless individual rows are explicitly requested. "
+            "For example, 'how many oil leak complaints' uses search with show_complaints false; 'list oil leak complaints' uses search with show_complaints true. "
             "Use clarify for unrelated, destructive or unclear requests. Never output SQL, code or database operations. "
-            f"Valid shop filter values: {json.dumps(SHOP_NAMES)}. "
+            f"Valid shop filter values: {json.dumps(shops)}. "
             f"Valid priority values: {json.dumps(PRIORITY_NAMES)}. Valid status values: {json.dumps(STATUS_NAMES)}. "
             "Other filter keys: date_from/date_to (YYYY-MM-DD, inclusive), month (YYYY-MM), aggregate, model (one exact model), "
             "models (array of exact models for comparison), car_line, "
@@ -214,8 +221,9 @@ class AskQualtrack:
         try:
             raw = json.loads(response)
             if isinstance(raw, dict) and isinstance(raw.get("filters"), dict):
-                if "group" not in raw and "group" in raw["filters"]:
-                    raw["group"] = raw["filters"].pop("group")
+                for key in ("group", "show_complaints"):
+                    if key not in raw and key in raw["filters"]:
+                        raw[key] = raw["filters"].pop(key)
             return normalize_vehicle_scope(ChatPlan.model_validate(raw), question, models)
         except (ValidationError, ValueError):
             return ChatPlan(action="clarify")
@@ -223,10 +231,11 @@ class AskQualtrack:
     def ask(self, question, raw_filters, history):
         dashboard = InsightFilters.model_validate(raw_filters)
         with SessionLocal() as db:
-            first, last = db.execute(select(func.min(ImportedComplaint.escalated_on),
-                                           func.max(ImportedComplaint.escalated_on))).one()
-            models = db.scalars(select(ImportedComplaint.model).distinct().order_by(ImportedComplaint.model)).all()
-        plan = self.plan(question, history, dashboard, f"{first} to {last}", models)
+            first, last = db.execute(select(func.min(Complaint.escalated_on),
+                                           func.max(Complaint.escalated_on))).one()
+            shops = shop_names(db) | {"unassigned": "No matching shop"}
+            models = db.scalars(complaint_query(MODEL).distinct().order_by(MODEL)).all()
+        plan = self.plan(question, history, dashboard, f"{first} to {last}", models, shops)
         try:
             filters = merge_scope(dashboard, plan.filters)
         except ValueError as exc:
@@ -322,6 +331,7 @@ class AskQualtrack:
         sources.extend(row for row in rows[:6] if row["id"] not in source_ids)
         result = self.result(overview, filters, sources=sources, groups=groups, total=len(rows), warning=" ".join(warnings) or None)
         return {**result, "analysis": analysis, "observations": observations, "actions": actions,
+                "show_complaints": show_complaint_table(plan, question),
                 "complaints": [{key: value for key, value in row.items() if key != "search_text"} for row in rows],
                 "comparison_complaints": [{key: value for key, value in row.items() if key != "search_text"} for row in (previous or [])]}
 
@@ -329,7 +339,7 @@ class AskQualtrack:
     def result(answer, filters, *, sources=None, groups=None, total=None, warning=None):
         return {
             "answer": answer, "filters": filters.model_dump(mode="json", exclude_defaults=True), "total": total,
-            "groups": groups or [], "warning": warning,
+            "groups": groups or [], "warning": warning, "show_complaints": False,
             "sources": [{key: value for key, value in row.items() if key not in {"search_text", "fields"}} for row in (sources or [])],
         }
 

@@ -1,21 +1,27 @@
 // Export the same snapshot that the chatbot used for its calculations.
-export async function buildChatComplaintWorkbook(result) {
-  const XLSX = await import("xlsx");
-  const rows = result.complaints.map((complaint, index) => {
+export const chatComplaintColumns = ["Sr.no", "Plant", "Model", "Vin", "Prod. Batch", "KMs"];
+
+export function chatComplaintRows(complaints) {
+  return complaints.map((complaint, index) => {
     const fields = Object.fromEntries(Object.entries(complaint.fields || {}).map(([header, value]) => [
       header.toLowerCase().replace(/\u200b/g, "").replace(/[^a-z0-9]+/g, " ").trim(), value,
     ]));
     return [
       index + 1,
-      fields.plant ?? "",
-      fields.model || complaint.model || "",
+      complaint.plant ?? fields.plant ?? "",
+      complaint.model || fields.model || "",
       String(fields.vin || complaint.vin || ""),
       String(fields["prod batch"] ?? ""),
       complaint.mileage_km ?? fields.kms ?? "",
     ];
   });
+}
+
+export async function buildChatComplaintWorkbook(result) {
+  const XLSX = await import("xlsx");
+  const rows = chatComplaintRows(result.complaints);
   const sheet = XLSX.utils.aoa_to_sheet([
-    ["Sr.no", "Plant", "Model", "Vin", "Prod. Batch", "KMs"],
+    chatComplaintColumns,
     ...rows,
   ]);
   sheet["!cols"] = [10, 22, 18, 24, 22, 14].map((wch) => ({ wch }));

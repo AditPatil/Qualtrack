@@ -1,8 +1,9 @@
+import { formatDate, formatDateField } from "../dates.js";
 import { useEffect, useState } from "react";
 import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
 import QualityImportRecords from "./QualityImportRecords.jsx";
 import QualtrackFilters from "../components/QualtrackFilters.jsx";
-import IssueCard from "../components/QualtrackIssueCard.jsx";
+import IssueCard, { IssueList } from "../components/QualtrackIssueCard.jsx";
 import VehicleHistory from "../components/VehicleHistory.jsx";
 import IssueVehiclePosition from "../components/IssueVehiclePosition.jsx";
 import ManualIssueForm from "./ManualIssueForm.jsx";
@@ -18,6 +19,7 @@ export function ComplaintCard({ item, config, showShop = true }) {
   return (
     <IssueCard
       title={item.model || item.car_line || "Complaint"}
+      vin={item.vin}
       issueId={item.id}
       referenceType="Complaint"
       shop={showShop ? (config.shop_labels || config.shops)[item.shop] : null}
@@ -26,7 +28,7 @@ export function ComplaintCard({ item, config, showShop = true }) {
       administrativeReason={item.reason}
       status={item.task_id ? config.statuses[item.status] || item.status : "Unassigned"}
       text={item.complaint}
-      vehicleHistory={<VehicleHistory complaintId={item.id} vin={item.vin} summary={item.vehicle_history} config={config} />}
+      vehicleHistory={<VehicleHistory compact complaintId={item.id} vin={item.vin} summary={item.vehicle_history} config={config} />}
     >
       <ComplaintDetails item={item} config={config} />
     </IssueCard>
@@ -36,7 +38,7 @@ export function ComplaintCard({ item, config, showShop = true }) {
 export function ComplaintDetails({ item, config, showWorkbook = true, shopScope }) {
   const shop = (config.shop_labels || config.shops)[item.shop];
   const fields = [
-    ["Escalation date", item.escalation_date],
+    ["Escalation date", formatDate(item.escalation_date)],
     ["Vehicle line", item.car_line],
     ["Aggregate", item.aggregate],
     ["Administrative reason", item.reason],
@@ -73,7 +75,7 @@ export function ComplaintDetails({ item, config, showWorkbook = true, shopScope 
         {showWorkbook && item.workbook_id && <a href={"/api/qualtrack/complaints/workbooks/" + item.workbook_id}>Download original workbook</a>}
         <dl className="qualtrack-workbook-fields">
           {Object.entries(item.fields).map(([label, value]) => (
-            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            <div key={label}><dt>{label}</dt><dd>{formatDateField(label, value)}</dd></div>
           ))}
         </dl>
       </details>
@@ -186,6 +188,7 @@ export default function QualityIntake({ config, children }) {
       {uploadError && <p role="alert">{uploadError}</p>}
       {children}
       <QualtrackFilters config={config} showShop views={complaintViews} applied={filters}
+        issueCount={current?.data?.total}
         onApply={(next) => { setFilters(next); setOffset(0); setCreatedIssue(null); }}
         onRefresh={() => { setCreatedIssue(null); setRevision((value) => value + 1); }}
         exportHref={"/api/qualtrack/complaints/export.xlsx" + (exportQuery ? "?" + exportQuery : "")} />
@@ -193,9 +196,9 @@ export default function QualityIntake({ config, children }) {
       {current?.error && <p role="alert">{current.error}</p>}
       {current?.data?.total === 0 && !createdIssue && <p>No complaints in this view.</p>}
       {!!issues.length && (
-        <div className="qualtrack-issue-grid">
+        <IssueList>
           {issues.map((item) => <ComplaintCard key={item.id} item={item} config={config} />)}
-        </div>
+        </IssueList>
       )}
       {!!current?.data?.total && (
         <nav className="qualtrack-controls qualtrack-filters" aria-label="Complaint pages">

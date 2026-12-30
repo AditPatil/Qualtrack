@@ -7,12 +7,16 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import func, select, text, update
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import func, select, update
 
-from app.features.qualtrack.tasks import Database, LEGACY_SHOPS, SHOPS, now, require_enabled
+from app.database.session import begin_write
+from app.database.master_data import resolve_master
+from app.database.models import FailureMode
+from app.features.qualtrack.tasks import Database, shop_names, now, require_enabled
 from app.features.qualtrack.complaints import spreadsheet_response
-from app.features.qualtrack.models import ComplaintOnePager, ComplaintOnePagerPhoto, ComplaintShopWork, ImportedComplaint, QualityTask
+from app.features.qualtrack.models import (
+    Complaint, ComplaintOnePager, ComplaintOnePagerPhoto, ComplaintShopWork, Investigation, PhotoSelection,
+)
 from app.features.qualtrack.one_pager.layout import FIELD_LIMITS, LONG_FIELDS, PHOTO_LABELS, PHOTOS_PER_CATEGORY, SECTIONS, SHOP_WORK_FIELDS, initial_values
 from app.features.qualtrack.one_pager.work import photo_info, work_history
 
@@ -36,7 +40,7 @@ class DraftUpdate(BaseModel):
 
 
 def find_complaint(db, complaint_id):
-    complaint = db.get(ImportedComplaint, complaint_id)
+    complaint = db.get(Complaint, complaint_id)
     if complaint is None:
         raise HTTPException(404, "Complaint not found.")
     return complaint
@@ -54,10 +58,10 @@ def draft_data(db, complaint):
     draft = db.get(ComplaintOnePager, complaint.id)
     defaults = initial_values(complaint)
     overrides = draft.overrides if draft else {}
-    task = db.get(QualityTask, complaint.task_id) if complaint.task_id else None
+    task = complaint.task
     return {
         "id": complaint.id, "model": complaint.model, "shop_id": task.shop if task else None,
-        "shop": (SHOPS | LEGACY_SHOPS).get(task.shop) if task else None,
+        "shop": shop_names(db).get(task.shop) if task else None,
         "sections": [{"label": title, "fields": [
             {"key": key, "label": label, "limit": FIELD_LIMITS[key], "multiline": key in LONG_FIELDS}
             for key, label in fields
@@ -77,19 +81,26 @@ def get_one_pager(complaint_id: int, db: Database):
 
 @router.put("")
 def save_one_pager(complaint_id: int, payload: DraftUpdate, db: Database):
+    begin_write(db)
     complaint = find_complaint(db, complaint_id)
     if payload.version:
         statement = (update(ComplaintOnePager)
                      .where(ComplaintOnePager.complaint_id == complaint_id, ComplaintOnePager.version == payload.version)
                      .values(overrides=payload.overrides, version=payload.version + 1, updated_at=now()))
+        if not db.execute(statement).rowcount:
+            raise HTTPException(409, "This one-pager changed. Reload it before saving again.")
     else:
-        statement = (insert(ComplaintOnePager)
-                     .values(complaint_id=complaint_id, overrides=payload.overrides, version=1, updated_at=now())
-                     .on_conflict_do_nothing(index_elements=["complaint_id"]))
-    if not db.execute(statement).rowcount:
-        raise HTTPException(409, "This one-pager changed. Reload it before saving again.")
+        if db.get(ComplaintOnePager, complaint_id):
+            raise HTTPException(409, "This one-pager changed. Reload it before saving again.")
+        db.add(ComplaintOnePager(complaint_id=complaint_id, overrides=payload.overrides, version=1, updated_at=now()))
     db.commit()
     return draft_data(db, complaint)
+
+
+def next_id(db, table, complaint_id):
+    # All photo and work mutations hold the writer lock.
+    last = db.scalar(select(func.max(table.id)).where(table.complaint_id == complaint_id))
+    return (last or 0) + 1
 
 
 def photo_content(file):
@@ -112,7 +123,7 @@ def photo_content(file):
 @router.post("/photos/{category}", status_code=201)
 def add_photo(complaint_id: int, category: PhotoCategory, file: UploadFile, db: Database):
     width, height, data = photo_content(file)
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_write(db)
     find_complaint(db, complaint_id)
     count = db.scalar(select(func.count()).select_from(ComplaintOnePagerPhoto).where(
         ComplaintOnePagerPhoto.complaint_id == complaint_id, ComplaintOnePagerPhoto.category == category,
@@ -121,7 +132,8 @@ def add_photo(complaint_id: int, category: PhotoCategory, file: UploadFile, db: 
     if count >= PHOTOS_PER_CATEGORY:
         raise HTTPException(409, f"Each section accepts up to {PHOTOS_PER_CATEGORY} photos.")
     name = PurePath((file.filename or "Photo").replace("\\", "/")).name[:255] or "Photo"
-    photo = ComplaintOnePagerPhoto(complaint_id=complaint_id, category=category, filename=name,
+    photo = ComplaintOnePagerPhoto(id=next_id(db, ComplaintOnePagerPhoto, complaint_id),
+                                    complaint_id=complaint_id, category=category, filename=name,
                                   width=width, height=height, image=data)
     db.add(photo)
     db.commit()
@@ -129,7 +141,7 @@ def add_photo(complaint_id: int, category: PhotoCategory, file: UploadFile, db: 
 
 
 def find_photo(db, complaint_id, photo_id):
-    photo = db.get(ComplaintOnePagerPhoto, photo_id)
+    photo = db.get(ComplaintOnePagerPhoto, (complaint_id, photo_id))
     if photo is None or photo.complaint_id != complaint_id:
         raise HTTPException(404, "Photo not found.")
     return photo
@@ -142,7 +154,7 @@ def get_photo(complaint_id: int, photo_id: int, db: Database):
 
 @router.delete("/photos/{photo_id}", status_code=204)
 def delete_photo(complaint_id: int, photo_id: int, db: Database, version: int | None = None):
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_write(db)
     photo = find_photo(db, complaint_id, photo_id)
     if photo.work_id is not None:
         if photo.included:
@@ -205,7 +217,7 @@ def save_shop_work(complaint_id: int, db: Database, payload: Annotated[str, Form
         raise HTTPException(422, "Each uploaded photo requires its own description and selection.")
     # Decode every upload before taking the write lock; no partial work or photos survive a failure.
     images = [photo_content(file) for file in files]
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_write(db)
     complaint = find_complaint(db, complaint_id)
     prior = db.scalar(select(ComplaintShopWork).where(ComplaintShopWork.request_id == str(submission.request_id)))
     if prior:
@@ -213,7 +225,7 @@ def save_shop_work(complaint_id: int, db: Database, payload: Annotated[str, Form
             raise HTTPException(409, "This work update identifier is already in use.")
         db.rollback()
         return work_data(db, complaint)
-    task = db.get(QualityTask, complaint.task_id) if complaint.task_id else None
+    task = complaint.task
     if not task or task.id != submission.task_id or task.shop != submission.shop:
         raise HTTPException(409, "The complaint is no longer assigned to this shop. Refresh the issue.")
     draft = db.get(ComplaintOnePager, complaint_id)
@@ -238,11 +250,17 @@ def save_shop_work(complaint_id: int, db: Database, payload: Annotated[str, Form
     changed_selection = selected != {photo.id for photo in work_photos if photo.included}
     if not changes and not files and not changed_selection:
         raise HTTPException(422, "Enter work details, add photos, or change the one-pager photo selection.")
-    for key, value in changes.items():
-        if value == defaults[key]:
+    if changes:
+        if complaint.findings is None:
+            complaint.findings = Investigation(origin="shop")
+        for key, value in changes.items():
+            if key == "failure_mode":
+                mode = resolve_master(db, FailureMode, value)
+                complaint.findings.mode = mode
+                complaint.findings.failure_mode_cleared = mode is None
+            else:
+                setattr(complaint.findings, key, value)
             overrides.pop(key, None)
-        else:
-            overrides[key] = value
     timestamp = now()
     if draft:
         draft.overrides = overrides
@@ -251,23 +269,26 @@ def save_shop_work(complaint_id: int, db: Database, payload: Annotated[str, Form
     else:
         db.add(ComplaintOnePager(complaint_id=complaint_id, overrides=overrides, version=1, updated_at=timestamp))
 
-    record = ComplaintShopWork(request_id=str(submission.request_id), complaint_id=complaint_id, task_id=task.id,
-                               shop=task.shop, author=submission.author.strip(), changes=changes,
-                               previous_values={key: current[key] for key in changes}, selected_photo_ids=[], created_at=timestamp)
+    record = ComplaintShopWork(id=next_id(db, ComplaintShopWork, complaint_id),
+                               request_id=str(submission.request_id), complaint_id=complaint_id,
+                               shop_id=task.shop_id, author=submission.author.strip(), changes=changes,
+                               previous_values={key: current[key] for key in changes}, created_at=timestamp)
     db.add(record)
     db.flush()
     for photo in work_photos:
         photo.included = photo.id in selected
     for file, metadata, (width, height, data) in zip(files, submission.photos, images):
         name = PurePath((file.filename or "Photo").replace("\\", "/")).name[:255] or "Photo"
-        photo = ComplaintOnePagerPhoto(complaint_id=complaint_id, category="plant_action", filename=name,
+        photo = ComplaintOnePagerPhoto(id=next_id(db, ComplaintOnePagerPhoto, complaint_id),
+                                    complaint_id=complaint_id, category="plant_action", filename=name,
                                        width=width, height=height, image=data, work_id=record.id, caption=metadata.caption.strip(),
                                        stage=metadata.stage, included=metadata.included)
         db.add(photo)
         db.flush()
         if photo.included:
             selected.add(photo.id)
-    record.selected_photo_ids = sorted(selected)
+    db.add_all(PhotoSelection(complaint_id=complaint_id, work_id=record.id, photo_id=key)
+               for key in selected)
     db.commit()
     return work_data(db, complaint)
 

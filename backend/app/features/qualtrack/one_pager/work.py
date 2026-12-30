@@ -24,15 +24,16 @@ def work_history(db, complaint_ids):
     photos = defaultdict(list)
     if records:
         for photo in db.scalars(select(ComplaintOnePagerPhoto)
-                                .where(ComplaintOnePagerPhoto.work_id.in_([record.id for record in records]))
+                                .where(ComplaintOnePagerPhoto.complaint_id.in_(complaint_ids),
+                                       ComplaintOnePagerPhoto.work_id.is_not(None))
                                 .order_by(ComplaintOnePagerPhoto.id)):
-            photos[photo.work_id].append(photo_info(photo))
+            photos[photo.complaint_id, photo.work_id].append(photo_info(photo))
     for record in records:
         history[record.complaint_id].append({
-            "id": record.id, "shop": record.shop, "author": record.author, "task_id": record.task_id,
+            "id": record.id, "shop": record.shop, "author": record.author, "task_id": record.task.id,
             "created_at": record.created_at.replace(tzinfo=timezone.utc),
             "changes": [{"key": key, "label": LABELS.get(key, key), "previous": record.previous_values.get(key, ""), "value": value}
                         for key, value in record.changes.items()],
-            "selected_photo_ids": record.selected_photo_ids, "photos": photos[record.id],
+            "selected_photo_ids": sorted(link.photo_id for link in record.selections), "photos": photos[record.complaint_id, record.id],
         })
     return history

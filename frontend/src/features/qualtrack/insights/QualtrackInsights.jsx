@@ -1,5 +1,7 @@
+import { formatDate } from "../dates.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ComplaintCard } from "../intake/QualityIntake.jsx";
+import { IssueList } from "../components/QualtrackIssueCard.jsx";
 import useQualtrackData from "../hooks/useQualtrackData.js";
 import EscalationCharts, { EscalationOverview, batchLabel, categoryLabel, countSummary, fyLabel } from "./EscalationCharts.jsx";
 import AdvancedCharts from "./AdvancedCharts.jsx";
@@ -157,11 +159,11 @@ function Drilldown({ config, filters, selection, anchor, onClose }) {
       {result?.error && <p role="alert">{result.error}</p>}
       {page?.total === 0 && <p>No complaints match these filters.</p>}
       {!!page?.items.length && (
-        <div className="qualtrack-issue-grid">
+        <IssueList>
           {page.items.map((item) => (
             <ComplaintCard key={item.id} item={item} config={config} showShop={!(selection.filter.shop || filters.shop)} />
           ))}
-        </div>
+        </IssueList>
       )}
       {!!page?.total && (
         <nav className="qualtrack-controls qualtrack-filters" aria-label="Complaint pages">
@@ -239,8 +241,8 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
           <option value="custom" disabled>Custom dates</option>
           {options?.financial_years.map((year) => <option key={year} value={year}>{fyLabel(year)}</option>)}
         </select></label>
-        <label>From<input type="date" name="date_from" value={filters.date_from || ""} onChange={change} /></label>
-        <label>To<input type="date" name="date_to" value={filters.date_to || ""} onChange={change} /></label>
+        <label>From<input type="date" name="date_from" value={filters.date_from || ""} onChange={change} />{filters.date_from && <small>{formatDate(filters.date_from)}</small>}</label>
+        <label>To<input type="date" name="date_to" value={filters.date_to || ""} onChange={change} />{filters.date_to && <small>{formatDate(filters.date_to)}</small>}</label>
         <label>Vehicle model<select name="vehicle" value={filters.vehicle || ""} onChange={change}><option value="">All models</option>
           {options?.vehicles.map((value) => <option key={value} value={value}>{categoryLabel(value)}</option>)}
         </select></label>
@@ -273,7 +275,7 @@ export default function QualtrackInsights({ config, filters, setFilters }) {
           {!reportResult && <p role="status">Loading escalation charts…</p>}
           {reportResult?.error && <p role="alert">{reportResult.error}</p>}
           {report && <>
-            {report.coverage.first && <p className="escalation-chart-note">Recorded data: {report.coverage.first} to {report.coverage.last}. Financial years run from April to March.</p>}
+            {report.coverage.first && <p className="escalation-chart-note">Recorded data: {formatDate(report.coverage.first)} to {formatDate(report.coverage.last)}. Financial years run from April to March.</p>}
             {!!report.missing_dates && <button type="button" className="escalation-missing-dates" onClick={() => select("Complaints with missing escalation dates", { month: "unknown" })}>{report.missing_dates} complaints have no escalation date</button>}
           </>}
           <InsightGallery groupId="overview">

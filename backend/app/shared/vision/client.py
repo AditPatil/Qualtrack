@@ -3,6 +3,7 @@
 from base64 import b64encode
 
 import requests
+from app.core.llm import tls_verify
 
 
 def image_data_url(image: bytes, media_type: str) -> str:
@@ -11,4 +12,4 @@ def image_data_url(image: bytes, media_type: str) -> str:
 
 
 def create_completion(base_url, payload, *, timeout):
-    return requests.post(f"{base_url}/chat/completions", json=payload, timeout=timeout)
+    return requests.post(f"{base_url}/chat/completions", json=payload, timeout=timeout, verify=tls_verify())

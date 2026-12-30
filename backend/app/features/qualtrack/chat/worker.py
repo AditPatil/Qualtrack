@@ -1,23 +1,20 @@
-import json
 import traceback
-from urllib.request import Request, urlopen
+import requests
 
+from app.core.llm import CHAT_MODEL, tls_verify
 from app.features.qualtrack.chat.index import ComplaintIndex
-
-MODEL_ALIAS = "qualtrack-qwen"
-
 
 def complete(base_url, messages, max_tokens, structured=False, *, temperature=0.1, timeout=90):
     payload = {
-        "model": MODEL_ALIAS, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+        "model": CHAT_MODEL, "messages": messages,
+        "max_tokens": max_tokens, "temperature": temperature,
         "chat_template_kwargs": {"enable_thinking": False},
     }
     if structured:
         payload["response_format"] = {"type": "json_object"}
-    request = Request(base_url + "/chat/completions", data=json.dumps(payload).encode(),
-                      headers={"Content-Type": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        content = json.load(response)["choices"][0]["message"].get("content")
+    response = requests.post(base_url + "/chat/completions", json=payload, timeout=timeout, verify=tls_verify())
+    response.raise_for_status()
+    content = response.json()["choices"][0]["message"].get("content")
     return (content or "").strip()
 
 

@@ -3,11 +3,13 @@ from datetime import date
 from typing import Literal
 
 from pydantic import Field
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, select
 
 from app.features.qualtrack.filters import EscalationDates, escalation_date_conditions
 from app.features.qualtrack.tasks import Priority, Shop, Status
-from app.features.qualtrack.models import ImportedComplaint, QualityTask
+from app.features.qualtrack.models import MODEL, Complaint, QualityTask, Reason, Vehicle, complaint_query
+from app.database.models import Aggregate, CarLine, Shop as ShopRecord
+from app.database.master_rules_v1 import canonical_label
 
 
 class InsightFilters(EscalationDates):
@@ -21,57 +23,34 @@ class InsightFilters(EscalationDates):
     production_batch: str | None = None
 
 
-MONTH = func.strftime("%Y-%m", ImportedComplaint.escalated_on)
-AGGREGATE = func.trim(ImportedComplaint.aggregate)
-VEHICLE = func.coalesce(func.nullif(func.lower(func.trim(ImportedComplaint.model)), ""),
-                        func.nullif(func.lower(func.trim(ImportedComplaint.car_line)), ""), "unknown")
+MONTH = func.substr(cast(Complaint.escalated_on, String), 1, 7)
+AGGREGATE = func.trim(func.coalesce(Aggregate.name, ""))
+VEHICLE = func.coalesce(func.nullif(func.lower(func.trim(MODEL)), ""),
+                        func.nullif(func.lower(func.trim(CarLine.name)), ""), "unknown")
 AGGREGATE_GROUP = case({"sw": "software", "paint / rust": "paint & rust", "cab/hvac": "cab",
                         "cab / hvac": "cab"}, value=func.lower(AGGREGATE),
                        else_=func.coalesce(func.nullif(func.lower(AGGREGATE), ""), "unknown"))
 
-# Imported spreadsheets contain both ISO dates and month-year text for the same batch.
-def imported_field(*names):
-    fields = func.json_each(ImportedComplaint.fields).table_valued("key", "value")
-    key = func.lower(func.trim(fields.c.key))
-    for separator in (" ", "_", "-", "."):
-        key = func.replace(key, separator, "")
-    return func.trim(func.coalesce(select(fields.c.value).where(key.in_(names)).limit(1).scalar_subquery(), ""))
-
-
-BATCH_TEXT = imported_field("prodbatch", "productionbatch")
-BATCH_MONTH = case({name: f"{i:02d}" for i, name in enumerate(
-    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)},
-    value=func.lower(func.substr(BATCH_TEXT, 1, 3)))
-BATCH_YEAR = func.substr(BATCH_TEXT, -2, 2)
-YEAR_TEXT = imported_field("prodyear", "productionyear")
-PRODUCTION_BATCH = func.coalesce(
-    case((BATCH_TEXT.op("GLOB")("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*"),
-          func.strftime("%Y-%m", BATCH_TEXT))),
-    case((BATCH_TEXT.op("GLOB")("[A-Za-z][A-Za-z][A-Za-z]-[0-9][0-9]"),
-          "20" + BATCH_YEAR + "-" + BATCH_MONTH),
-         (BATCH_TEXT.op("GLOB")("[A-Za-z][A-Za-z][A-Za-z]-[0-9][0-9][0-9][0-9]"),
-          func.substr(BATCH_TEXT, -4, 4) + "-" + BATCH_MONTH),
-         (BATCH_TEXT.op("GLOB")("[0-9][0-9][0-9][0-9]-[0-9][0-9]"),
-          func.strftime("%Y-%m", BATCH_TEXT + "-01"))),
-    case((BATCH_TEXT.op("GLOB")("[0-9][0-9][0-9][0-9]"), BATCH_TEXT),
-         (func.substr(YEAR_TEXT, 1, 4).op("GLOB")("[0-9][0-9][0-9][0-9]"), func.substr(YEAR_TEXT, 1, 4))),
-    "unknown",
+YEAR = cast(Vehicle.production_year, String)
+PRODUCTION_BATCH = case(
+    (Vehicle.production_month.is_(None), func.coalesce(YEAR, "unknown")),
+    else_=YEAR + "-" + case((Vehicle.production_month < 10, "0"), else_="") + cast(Vehicle.production_month, String),
 )
 
 
 def insight_conditions(filters):
     conditions = escalation_date_conditions(filters)
     for value, field, missing in (
-        (filters.shop, QualityTask.shop, "unassigned"),
-        (filters.priority, ImportedComplaint.excel_priority, "other"),
+        (filters.shop, ShopRecord.code, "unassigned"),
+        (filters.priority, Reason.priority, "other"),
         (filters.status, QualityTask.status, "unassigned"),
         (filters.month, MONTH, "unknown"),
     ):
         if value is not None:
             conditions.append(field.is_(None) if value == missing else field == value)
     if filters.aggregate is not None:
-        conditions.append(AGGREGATE == filters.aggregate)
-    for value, column in ((filters.vehicle, VEHICLE), (filters.aggregate_group, AGGREGATE_GROUP),
+        conditions.append(func.lower(AGGREGATE) == canonical_label("aggregates", filters.aggregate).lower())
+    for value, column in ((canonical_label("vehicle_models", filters.vehicle).lower() if filters.vehicle else None, VEHICLE), (canonical_label("aggregates", filters.aggregate_group).lower() if filters.aggregate_group else None, AGGREGATE_GROUP),
                           (filters.production_batch, PRODUCTION_BATCH)):
         if value is not None:
             conditions.append(column == value)
@@ -96,15 +75,14 @@ def month_range(first, last):
 
 def report_insights(db, filters):
     def groups(scope, *columns):
-        return db.execute(select(*columns, func.count()).select_from(ImportedComplaint)
-                          .outerjoin(QualityTask, ImportedComplaint.task_id == QualityTask.id)
+        return db.execute(complaint_query(*columns, func.count())
                           .where(*insight_conditions(scope)).group_by(*columns)).all()
 
     # Coverage is determined before applying model/aggregate filters, so a month with
     # records for other models can correctly contribute a zero to the selected series.
     available = sorted(month for month, _ in groups(InsightFilters(), MONTH) if month)
-    coverage = db.execute(select(func.min(ImportedComplaint.escalated_on),
-                                 func.max(ImportedComplaint.escalated_on))).one()
+    coverage = db.execute(select(func.min(Complaint.escalated_on),
+                                 func.max(Complaint.escalated_on))).one()
     selected = groups(filters, MONTH, VEHICLE, AGGREGATE_GROUP, PRODUCTION_BATCH)
     historical_scope = filters.model_copy(update={"date_from": None, "month": None})
     historical = groups(historical_scope, MONTH, VEHICLE, AGGREGATE_GROUP)
@@ -174,9 +152,7 @@ def report_insights(db, filters):
 def complaint_insights(db, filters):
     def groups(*columns):
         query = (
-            select(*columns, func.count())
-            .select_from(ImportedComplaint)
-            .outerjoin(QualityTask, ImportedComplaint.task_id == QualityTask.id)
+            complaint_query(*columns, func.count())
             .where(*insight_conditions(filters))
             .group_by(*columns)
         )
@@ -191,7 +167,7 @@ def complaint_insights(db, filters):
         "months": [{"month": month or "unknown", "count": count} for month, count in months],
         "shops": [
             {"shop": shop or "unassigned", "priority": priority or "other", "count": count}
-            for shop, priority, count in groups(QualityTask.shop, ImportedComplaint.excel_priority)
+            for shop, priority, count in groups(ShopRecord.code, Reason.priority)
         ],
         "aggregates": [{"aggregate": name, "count": count} for name, count in aggregates[:8]],
     }

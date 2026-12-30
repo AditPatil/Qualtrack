@@ -1,5 +1,6 @@
+import { formatDate } from "../dates.js";
 import { useRef, useState } from "react";
-import { qualtrackRequest } from "../api.js";
+import { newRequestId, qualtrackRequest } from "../api.js";
 
 function today() {
   const date = new Date();
@@ -7,6 +8,7 @@ function today() {
 }
 
 export default function ManualIssueForm({ config, onCreated, onCancel }) {
+  const [date, setDate] = useState(today);
   const [shop, setShop] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +24,7 @@ export default function ManualIssueForm({ config, onCreated, onCancel }) {
     setBusy(true);
     submitting.current = true;
     try {
-      requestId.current ||= crypto.randomUUID();
+      requestId.current ||= newRequestId();
       const payload = {
         request_id: requestId.current,
         shop: form.get("shop"),
@@ -72,7 +74,8 @@ export default function ManualIssueForm({ config, onCreated, onCancel }) {
           </select>
         </label>
         <label>Escalation date
-          <input type="date" name="escalation_date" required defaultValue={today()} />
+          <input type="date" name="escalation_date" required value={date} onChange={(event) => setDate(event.target.value)} />
+          {date && <small>{formatDate(date)}</small>}
         </label>
         <label className="qualtrack-manual-wide">Issue description
           <textarea name="complaint" required rows={3} maxLength={12000}

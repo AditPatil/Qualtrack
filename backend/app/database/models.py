@@ -1,31 +1,90 @@
-from datetime import date, datetime
+"""Master records with integer identities and canonical name constraints."""
+from datetime import date
 
-from sqlalchemy import String, Float, DateTime, ForeignKey, Text, Integer, JSON, Boolean, UniqueConstraint, LargeBinary, Date
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
 
-class Inspection(Base):
-    __tablename__ = "inspections"
 
+class NamedMaster:
     id: Mapped[int] = mapped_column(primary_key=True)
-    description: Mapped[str] = mapped_column(Text)
-    part: Mapped[str] = mapped_column(String(255))
-    sub_part: Mapped[str] = mapped_column(String(255))
-    defect: Mapped[str] = mapped_column(String(500))
-    resolution: Mapped[str] = mapped_column(Text)
-    image_mime: Mapped[str | None] = mapped_column(String(30))
-    image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
-    vehicle_model: Mapped[str | None] = mapped_column(String(80))
-    defect_position: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    marked_image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
-    workday: Mapped[date | None] = mapped_column(Date, index=True)
-    approved_at: Mapped[datetime | None] = mapped_column(DateTime)
-    shop: Mapped[str | None] = mapped_column(String(80))
-    line: Mapped[str | None] = mapped_column(String(80))
-    category: Mapped[str | None] = mapped_column(String(255))
-    subcategory: Mapped[str | None] = mapped_column(String(255))
-    demerit: Mapped[int | None] = mapped_column(Integer)
-    agency: Mapped[str | None] = mapped_column(String(255))
-    catalog_defect_id: Mapped[str | None] = mapped_column(String(32))
-    version: Mapped[int] = mapped_column(Integer, default=1)
+    name: Mapped[str] = mapped_column(unique=True)
+    normalized_name: Mapped[str] = mapped_column(unique=True)
+
+
+class Shop(NamedMaster, Base):
+    __tablename__ = "shops"
+    code: Mapped[str] = mapped_column(unique=True)
+
+
+class CarLine(NamedMaster, Base):
+    __tablename__ = "car_lines"
+    default_shop_id: Mapped[int | None] = mapped_column(ForeignKey("shops.id"), index=True)
+    default_shop: Mapped[Shop | None] = relationship(lazy="joined")
+
+
+class VehicleModel(NamedMaster, Base):
+    __tablename__ = "vehicle_models"
+
+
+class ShopModel(Base):
+    """One default queue per recognized model."""
+    __tablename__ = "shop_models"
+    model_id: Mapped[int] = mapped_column(ForeignKey("vehicle_models.id"), primary_key=True, autoincrement=False)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id"), index=True)
+    model: Mapped[VehicleModel] = relationship()
+    shop: Mapped[Shop] = relationship()
+
+
+class Aggregate(NamedMaster, Base):
+    __tablename__ = "aggregates"
+
+
+class Plant(NamedMaster, Base):
+    __tablename__ = "plants"
+
+
+class Dealership(Base):
+    __tablename__ = "dealerships"
+    __table_args__ = (UniqueConstraint("name", "city"), UniqueConstraint("normalized_name", "normalized_city"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    city: Mapped[str]
+    normalized_name: Mapped[str]
+    normalized_city: Mapped[str]
+
+
+class Agency(NamedMaster, Base):
+    __tablename__ = "agencies"
+
+
+class Reason(Base):
+    __tablename__ = "administrative_reasons"
+    __table_args__ = (CheckConstraint("priority in ('early_failure', 'repetitive', 'safety')"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    description: Mapped[str] = mapped_column(unique=True)
+    normalized_name: Mapped[str] = mapped_column(unique=True)
+    priority: Mapped[str | None]
+
+
+class FailureMode(NamedMaster, Base):
+    __tablename__ = "failure_modes"
+
+
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+    __table_args__ = (
+        CheckConstraint("length(vin) = 17 AND vin = upper(vin)"),
+        CheckConstraint("production_month between 1 and 12 AND production_year is not null OR production_month is null"),
+        CheckConstraint("production_year between 1000 and 9999"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vin: Mapped[str | None] = mapped_column(unique=True)
+    model_id: Mapped[int | None] = mapped_column(ForeignKey("vehicle_models.id"), index=True)
+    plant_id: Mapped[int | None] = mapped_column(ForeignKey("plants.id"), index=True)
+    production_year: Mapped[int | None]
+    production_month: Mapped[int | None]
+    sale_date: Mapped[date | None]
+    model: Mapped[VehicleModel | None] = relationship(lazy="joined")
+    plant: Mapped[Plant | None] = relationship(lazy="joined")

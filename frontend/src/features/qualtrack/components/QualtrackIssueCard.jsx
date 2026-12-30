@@ -40,36 +40,45 @@ export function IssueDialog({ title, issueId, referenceType, priority, badge, st
   );
 }
 
+export function IssueList({ children }) {
+  return (
+    <div className="qualtrack-issue-list" role="region" aria-label="Issues" tabIndex={0}>
+      <table>
+        <thead>
+          <tr><th scope="col">Issue</th><th scope="col">Complaint</th><th scope="col">Vehicle history</th><th scope="col">Category</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function IssueCard({
-  title, issueId, referenceType, shop, priority, priorityLabel, administrativeReason, status, text, vehicleHistory, children,
+  title, issueId, referenceType, shop, priority, priorityLabel, administrativeReason, status, text, vin, vehicleHistory, children,
 }) {
   const [open, setOpen] = useState(false);
-  const headingId = useId();
-  const actionId = useId();
   const badge = priority ? priorityLabel || priority : administrativeReason;
+  const metadata = [title, vin || (referenceType === "Complaint" && "VIN not recorded"), shop && shop !== title && shop].filter(Boolean);
 
   return (
-    <article className="qualtrack-issue-card">
-      <header className="qualtrack-issue-heading">
-        <div>
-          <h3 id={headingId}>{title} <small className="qualtrack-issue-reference">#{issueId}</small></h3>
-          {shop && <p className="qualtrack-issue-shop">{shop}</p>}
-        </div>
-        <span className="qualtrack-issue-status">{status}</span>
-      </header>
-      <p className="qualtrack-issue-preview qualtrack-issue-clamp">{text}</p>
-      {vehicleHistory}
-      <footer className="qualtrack-issue-actions">
-        {badge && <span className={"qualtrack-priority " + (priority || "")}>{badge}</span>}
-        <button type="button" className="qualtrack-issue-open" id={actionId}
-          aria-labelledby={actionId + " " + headingId} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          View issue
+    <tr className="qualtrack-issue-card qualtrack-issue-row" onClick={(event) => {
+      if (!event.target.closest("button, a, dialog")) setOpen(true);
+    }}>
+      <td className="qualtrack-row-reference">#{issueId}</td>
+      <td>
+        <button type="button" className="qualtrack-row-complaint"
+          aria-label={`View issue #${issueId}: ${text || title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {text || title}
         </button>
-      </footer>
-      {open && <IssueDialog title={title} issueId={issueId} referenceType={referenceType}
-        priority={priority} badge={badge} status={status} onClose={() => setOpen(false)}>
-        {children}
-      </IssueDialog>}
-    </article>
+        {!!metadata.length && <span className="qualtrack-row-meta">{metadata.join(" · ")}</span>}
+        {open && <IssueDialog title={title} issueId={issueId} referenceType={referenceType}
+          priority={priority} badge={badge} status={status} onClose={() => setOpen(false)}>
+          {children}
+        </IssueDialog>}
+      </td>
+      <td>{vehicleHistory || "—"}</td>
+      <td>{badge ? <span className={"qualtrack-priority " + (priority || "")}>{badge}</span> : "—"}</td>
+      <td><span className="qualtrack-issue-status" data-status={status?.toLowerCase()}>{status}</span></td>
+    </tr>
   );
 }

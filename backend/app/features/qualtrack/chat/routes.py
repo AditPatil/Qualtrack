@@ -73,7 +73,7 @@ def renew_session(token: UUID):
     return qualtrack_runtime.lease(token)
 
 
-@router.post("/chat/sessions/{token}/end", status_code=204)
+@router.post("/chat/sessions/{token}/end", status_code=204) 
 def end_session(token: UUID):
     qualtrack_runtime.release_lease(token)
     attachments.sweep(active_sessions)

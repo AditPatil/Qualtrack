@@ -1,3 +1,4 @@
+import { formatDate, formatDateField } from "../dates.js";
 import { useEffect, useState } from "react";
 import { qualtrackRequest } from "../tasks/QualtrackTasks.jsx";
 
@@ -5,7 +6,7 @@ const workbookUrl = "/api/qualtrack/complaints/workbooks/";
 
 function Fields({ fields }) {
   return <dl className="qualtrack-workbook-fields">{Object.entries(fields).map(([key, value]) => (
-    <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
+    <div key={key}><dt>{key}</dt><dd>{formatDateField(key, value)}</dd></div>
   ))}</dl>;
 }
 
@@ -44,7 +45,7 @@ function ReviewItem({ item, onResolved }) {
           <select value={choice} required disabled={busy} onChange={(event) => setChoice(event.target.value)}>
             <option value="">Choose a decision</option>
             {item.candidates.map((entry) => (
-              <option key={entry.id} value={entry.id}>Update complaint #{entry.id} · {entry.car_line} · {entry.escalation_date}</option>
+              <option key={entry.id} value={entry.id}>Update complaint #{entry.id} · {entry.car_line} · {formatDate(entry.escalation_date)}</option>
             ))}
             <option value="new">Keep as a separate complaint</option>
           </select>

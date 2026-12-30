@@ -1,3 +1,4 @@
+import { formatDate } from "../dates.js";
 import { useId, useState } from "react";
 
 const textFields = [
@@ -19,7 +20,7 @@ function FilterSelect({ name, label, all, options, draft, update }) {
   );
 }
 
-export default function QualtrackFilters({ config, showShop, views, applied, onApply, onRefresh, exportHref }) {
+export default function QualtrackFilters({ config, showShop, views, applied, onApply, onRefresh, exportHref, issueCount }) {
   const [draft, setDraft] = useState({});
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -44,12 +45,12 @@ export default function QualtrackFilters({ config, showShop, views, applied, onA
   }
 
   return (
-    <form className="qualtrack-task qualtrack-filter-panel" aria-labelledby={headingId} onSubmit={apply}>
+    <form className={"qualtrack-task qualtrack-filter-panel qualtrack-list-toolbar" + (open ? " is-open" : "")} aria-labelledby={headingId} onSubmit={apply}>
       <header className="qualtrack-filter-header">
-        <h2 id={headingId}>Filters{count > 0 ? " (" + count + " applied)" : ""}</h2>
+        <h2 id={headingId}>Issues{issueCount != null && <span className="qualtrack-list-count"> · {issueCount.toLocaleString()} records</span>}</h2>
         <div className="qualtrack-controls qualtrack-filter-toolbar">
           <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
-            {open ? "Hide filters" : "Show filters"}
+            {open ? "Hide filters" : "Show filters"}{count > 0 && ` (${count})`}
           </button>
           <button type="button" className="qualtrack-filter-secondary" onClick={onRefresh}>Refresh</button>
           {exportHref && <a className="qualtrack-link" href={exportHref}>Export Excel</a>}
@@ -73,9 +74,11 @@ export default function QualtrackFilters({ config, showShop, views, applied, onA
           ))}
           <label>Escalation start date
             <input type="date" value={draft.date_from || ""} onChange={(event) => update("date_from", event.target.value)} />
+            {draft.date_from && <small>{formatDate(draft.date_from)}</small>}
           </label>
           <label>Escalation end date
             <input type="date" value={draft.date_to || ""} onChange={(event) => update("date_to", event.target.value)} />
+            {draft.date_to && <small>{formatDate(draft.date_to)}</small>}
           </label>
         </div>
         {invalidDates && <p role="alert">Start date must be on or before end date.</p>}

@@ -1,11 +1,12 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from app.database.migrations import initialize_database
 from app.features.qualtrack.routes import router as qualtrack_router
 from app.shared.vehicles.routes import router as vehicle_router
-from app.runtime.model_runtime import qualtrack_runtime, vision_runtime, select_service
+from app.core.llm import LLAMA_URL
+from app.runtime.model_runtime import check_llama, qualtrack_runtime, vision_runtime
 
 
 @asynccontextmanager
@@ -28,7 +29,15 @@ def create_app():
 
     @app.get("/api/model-runtime")
     def runtime_status():
-        return qualtrack_runtime.status()
+        status = qualtrack_runtime.status()
+        status["base_url"] = LLAMA_URL
+        try:
+            check_llama("qualtrack")
+        except HTTPException as exc:
+            status.update(status="failed", error=exc.detail, llama_connected=False)
+        else:
+            status["llama_connected"] = True
+        return status
 
     return app
 

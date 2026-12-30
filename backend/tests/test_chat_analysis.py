@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from app.features.qualtrack.chat.analysis import classify_with_model, previous_period, report
-from app.features.qualtrack.chat.queries import ChatFilters, ChatPlan, answer_facts, merge_scope, normalize_vehicle_scope
+from app.features.qualtrack.chat.queries import ChatFilters, ChatPlan, answer_facts, merge_scope, normalize_vehicle_scope, show_complaint_table
 from app.features.qualtrack.insights import InsightFilters
 
 
@@ -16,6 +16,21 @@ def complaint(voc, *, model="Nexon", aggregate="Engine", priority=None, status=N
 
 
 class ChatAnalysisTests(unittest.TestCase):
+    def test_complaint_table_follows_question_intent(self):
+        for action, question, expected in (
+            ("count", "How many Nexon complaints?", False),
+            ("breakdown", "Compare Nexon and Punch", False),
+            ("summarize", "Summarize Nexon issues", False),
+            ("list", "List Nexon complaints", True),
+            ("search", "Oil leak complaints in Nexon", True),
+            ("search", "How many oil leak complaints?", False),
+            ("search", "What plant actions were recorded for oil leak complaints?", False),
+        ):
+            with self.subTest(action=action, question=question):
+                self.assertEqual(show_complaint_table(ChatPlan(action=action), question), expected)
+        self.assertFalse(show_complaint_table(ChatPlan(action="search", show_complaints=False), "Oil leak trend"))
+        self.assertTrue(show_complaint_table(ChatPlan(action="summarize", show_complaints=True), "Summarize and export complaints"))
+
     def test_counts_comparison_and_uncertain_categories(self):
         records = [complaint("Oil and coolant mixing", mileage=999),
                    complaint("Engine coolant and oil mixing", priority="repetitive"),

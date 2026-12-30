@@ -4,7 +4,9 @@ from typing import Annotated
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy import or_
 
-from app.features.qualtrack.models import ImportedComplaint
+from app.features.qualtrack.models import MODEL, Complaint, Vehicle
+from app.database.models import Aggregate, CarLine, Reason
+from app.database.master_rules_v1 import canonical_label
 
 FilterText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
@@ -31,25 +33,30 @@ class ComplaintTextFilters(BaseModel):
 def escalation_date_conditions(filters):
     conditions = []
     if filters.date_from:
-        conditions.append(ImportedComplaint.escalated_on >= filters.date_from)
+        conditions.append(Complaint.escalated_on >= filters.date_from)
     if filters.date_to:
-        conditions.append(ImportedComplaint.escalated_on <= filters.date_to)
+        conditions.append(Complaint.escalated_on <= filters.date_to)
     return conditions
 
 
-def complaint_text_conditions(filters, *task_columns):
+def complaint_text_conditions(filters, *extra_search):
     conditions = []
     for value, column in (
-        (filters.car_line, ImportedComplaint.car_line),
-        (filters.model, ImportedComplaint.model),
-        (filters.reason, ImportedComplaint.reason),
-        (filters.vin, ImportedComplaint.vin),
+        (canonical_label("car_lines", filters.car_line), CarLine.name),
+        (canonical_label("vehicle_models", filters.model), MODEL),
+        (canonical_label("administrative_reasons", filters.reason), Reason.description),
+        (filters.vin, Vehicle.vin),
     ):
         if value:
             conditions.append(column.icontains(value, autoescape=True))
 
     if filters.search:
-        columns = (ImportedComplaint.complaint, ImportedComplaint.car_line, ImportedComplaint.model,
-                   ImportedComplaint.reason, ImportedComplaint.aggregate, ImportedComplaint.vin, *task_columns)
-        conditions.append(or_(*(column.icontains(filters.search, autoescape=True) for column in columns)))
+        columns = (Complaint.complaint, CarLine.name, MODEL,
+                   Reason.description, Aggregate.name, Vehicle.vin)
+        aliases = [(column, canonical_label(table, filters.search)) for column, table in (
+            (CarLine.name, "car_lines"), (MODEL, "vehicle_models"), (Reason.description, "administrative_reasons"),
+            (Aggregate.name, "aggregates"))]
+        conditions.append(or_(*(column.icontains(filters.search, autoescape=True) for column in columns),
+                              *(column.icontains(value, autoescape=True) for column, value in aliases if value and value != filters.search),
+                              *extra_search))
     return conditions

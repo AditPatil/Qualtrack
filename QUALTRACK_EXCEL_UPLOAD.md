@@ -43,4 +43,4 @@ Use a stable, unique **Complaint ID** across workbook versions where available. 
 2. Open **Import history and review** to resolve likely matches. Check **No matching shop** in Quality for rows with a missing or unknown car line.
 3. Use the October date filter in **Insights Dashboard** to verify the new complaints. Spot-check prior work in the shop queues to confirm its status.
 
-QualTrack stores the workbook archive, import results, complaint records, and source-row links in `backend/data/app_db/quality_assistant.db`. Complaint and task changes commit together, so a failed import leaves no partial shop assignments. The dashboard and **Export Excel** read from that database.
+QualTrack stores the workbook archive, import results, complaint records, and source-row links in `data/qualtrack.db`. Complaint and task changes commit together, so a failed import leaves no partial shop assignments. The dashboard and **Export Excel** read from that database.

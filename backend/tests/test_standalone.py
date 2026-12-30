@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -24,7 +25,7 @@ class StandaloneTests(unittest.TestCase):
         session.SessionLocal.configure(bind=engine)
         try:
             if APP_DB_PATH.is_file():
-                with sqlite3.connect(APP_DB_PATH.as_uri() + "?mode=ro", uri=True) as source:
+                with closing(sqlite3.connect(APP_DB_PATH.as_uri() + "?mode=ro", uri=True)) as source:
                     target = engine.raw_connection()
                     try:
                         source.backup(target.driver_connection)
@@ -66,7 +67,7 @@ class StandaloneTests(unittest.TestCase):
                 bot = AskQualtrack("test", None)
                 with (
                     patch.object(qualtrack_runtime, "call", side_effect=lambda operation, *args, **kwargs: bot.ask(*args)),
-                    patch.object(bot, "plan", return_value=ChatPlan(action="summarize")),
+                    patch.object(bot, "plan", side_effect=[ChatPlan(action="summarize"), ChatPlan(action="list")]),
                     patch("app.features.qualtrack.chat.queries.classify_with_model", side_effect=lambda rows, *_: classify_records(rows)),
                     patch("app.features.qualtrack.chat.queries.complete", return_value='{"observation_ids":[0],"actions":[]}'),
                 ):
@@ -76,8 +77,12 @@ class StandaloneTests(unittest.TestCase):
                     total = client.get("/api/qualtrack/insights").json()["total"]
                     self.assertEqual(answer["total"], total)
                     self.assertEqual(len(answer.get("complaints", [])), total)
+                    self.assertFalse(answer["show_complaints"])
                     if total:
                         self.assertEqual(sum(item["count"] for item in answer["analysis"]["issues"]), total)
+                    listed = client.post("/api/qualtrack/chat", json={"session_id": str(uuid4()), "question": "List complaints"}).json()
+                    self.assertEqual(listed["show_complaints"], bool(total))
+                    self.assertEqual(len(listed.get("complaints", [])), total)
                 with engine.connect() as connection:
                     self.assertEqual(connection.exec_driver_sql("PRAGMA quick_check").scalar_one(), "ok")
         finally:
