@@ -216,12 +216,14 @@ export default memo(function EscalationCharts({ report, filters, onSelect }) {
       </InsightDisclosure>
       <InsightDisclosure sectionId="aggregate-trends" title="Aggregate-wise monthly trends" description={`${report.aggregate_trends.length} aggregate charts`}>
         <p className="escalation-chart-note">{baselineNote}</p>
-        {report.aggregate_trends.map(({ key, counts, averages }) => (
-          <InsightDisclosure key={key} sectionId={`aggregate-${key}`} title={categoryLabel(key)} nested>
-            <Chart title={categoryLabel(key)} showTitle={false} categories={labels} onSelect={onSelect} zoom={months.length > 18}
-              series={[monthlySeries("Complaints", counts, months, { aggregate_group: key }), ...averageSeries(averages, months)]} />
-          </InsightDisclosure>
-        ))}
+        <div className="insights-aggregate-grid">
+          {report.aggregate_trends.map(({ key, counts, averages }) => (
+            <InsightDisclosure key={key} sectionId={`aggregate-${key}`} title={categoryLabel(key)} nested>
+              <Chart title={categoryLabel(key)} showTitle={false} categories={labels} onSelect={onSelect} zoom={months.length > 18}
+                series={[monthlySeries("Complaints", counts, months, { aggregate_group: key }), ...averageSeries(averages, months)]} />
+            </InsightDisclosure>
+          ))}
+        </div>
         {!report.aggregate_trends.length && <p>No aggregate data for this view.</p>}
       </InsightDisclosure>
     </>

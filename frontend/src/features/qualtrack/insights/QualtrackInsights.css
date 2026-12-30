@@ -270,6 +270,13 @@
   min-width: 0;
 }
 
+.insights-aggregate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 9px;
+}
+
 .insight-disclosure {
   min-width: 0;
   border: 1px solid var(--app-border);
@@ -700,4 +707,5 @@ button.insights-bar-row {
 
 @media (max-width: 760px) {
   .insights-overview { grid-template-columns: minmax(0, 1fr); }
+  .insights-aggregate-grid { grid-template-columns: minmax(0, 1fr); }
 }
